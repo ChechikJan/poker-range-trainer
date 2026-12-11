@@ -1,0 +1,20 @@
+[package]
+name = "poker-range-trainer"
+version = "1.0.0"
+description = "Тренажёр покерных рейнджей"
+edition = "2021"
+
+[lib]
+name = "app_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = [] }
+
+[profile.release]
+strip = true
+lto = true
+opt-level = "s"

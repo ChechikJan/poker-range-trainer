@@ -1,0 +1,659 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Тренажёр покерных рейнджей</title>
+<meta name="claude:search" content="Тренажёр для запоминания префлоп-рейнджей в покере с двумя наборами чартов: GTO и эксплойт. Можно отвечать на раздачи в квизе, рисовать чарт 13×13 по памяти с проверкой ошибок и редактировать или импортировать свои чарты. Тёмно-зелёное сукно, карты и цветная сетка рук, как в ренж-вьюерах.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=Barlow:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE: собранный тренировочный инструмент, без лишних слов
+   IDEA: покерный стол — сукно, карты, фишки-кнопки действий
+   PICTURE: две карты на сукне + сетка рук 13×13
+   COLOUR and TYPE: зелёное сукно, красный рейз, синий колл, золото — подсветка; Barlow Condensed + Barlow
+   LAYOUT: шапка с режимами, рабочая зона: стол слева, чарт справа; на телефоне — стопкой */
+:root{color-scheme:dark;--bg:#0b261d;--felt:#114230;--felt2:#0e3326;--ink:#eef3ee;--mut:#9db7a9;--line:#285c4b;--r:#e2463a;--c:#3a8ce0;--f:#183a2f;--gold:#f2c14e}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Barlow,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:'Barlow Condensed',sans-serif;font-weight:700;line-height:1.05;margin:0;text-wrap:balance}
+.band{padding:clamp(20px,3.5vw,48px) max(4vw,16px)}
+.wrap{max-width:1240px;margin:0 auto}
+button{font:inherit;color:inherit;cursor:pointer;border:0;border-radius:10px;min-height:44px;padding:0 16px;background:var(--felt2);border:1px solid var(--line)}
+button:focus-visible,input:focus-visible,textarea:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
+.seg{display:inline-flex;background:#0a2018;border:1px solid var(--line);border-radius:12px;padding:3px;gap:3px;flex-wrap:wrap}
+.seg button{border:0;background:none;min-height:40px;color:var(--mut);font-weight:600}
+.seg button.on{background:var(--ink);color:#0b261d}
+.mut{color:var(--mut)}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+.top{background:radial-gradient(120% 140% at 20% 0%,#1a5a42 0%,var(--felt) 45%,var(--bg) 100%);border-bottom:1px solid var(--line)}
+.top .wrap{display:flex;flex-wrap:wrap;gap:18px 32px;align-items:end;justify-content:space-between}
+.top h1{font-size:clamp(32px,5vw,50px)}
+.top p{margin:6px 0 0;max-width:60ch}
+.ctl{display:flex;flex-wrap:wrap;gap:10px}
+.sample{font-size:13px;margin-top:14px;color:var(--mut)}
+.ctl2{display:flex;flex-wrap:wrap;gap:12px 28px;margin-top:18px}
+.lb{display:block;font-size:13px;color:var(--mut);margin-bottom:4px}
+#stk button{padding:0 11px}
+.chips button:disabled{opacity:.3;cursor:not-allowed}
+.pos2{display:inline-block;margin-left:8px;border:1px solid var(--gold);color:var(--gold);font:600 15px/1 Barlow;padding:9px 12px;border-radius:30px;vertical-align:top}
+</style>
+<header class="top band">
+  <div class="wrap">
+    <div>
+      <h1>Тренажёр рейнджей</h1>
+      <p class="mut">Префлоп MTT. Квиз по раздачам, чарт по памяти и редактор своих чартов.</p>
+    </div>
+    <div class="ctl">
+      <div class="seg" id="var"><button data-v="ex">Тайтовый рег</button><button data-v="gto" class="on">GTO</button><button data-v="ag">Активный рег</button></div>
+      <div class="seg" id="tabs"><button data-t="quiz" class="on">Квиз</button><button data-t="mem">По памяти</button><button data-t="charts">Чарты</button></div>
+    </div>
+  </div>
+  <div class="wrap ctl2">
+    <div><span class="lb">Стек, bb</span><div class="seg" id="stk"></div></div>
+    <div><span class="lb">Стадия</span><div class="seg" id="ctx"></div></div>
+    <div id="covw"><span class="lb">Покрытие (ICM)</span><div class="seg" id="cov"></div></div>
+  </div>
+  <div class="wrap"><p class="sample">Встроенные чарты — приблизительные шаблоны для 8-max с анте: построены из эквити рук и типичных частот для каждого стека, ICM — для среднего стека при равных соперниках. Три профиля соперника: «Тайтовый рег» — эксплойт под регов ABI 20 по аналитике пула (частоты 3-бета, фолд на 3-бет, 4-беты по стекам, солвер с локами поля); «GTO» — равновесие; «Активный рег» — соперники 3-бетят и пушат шире. Это не выгрузка солвера: замените их своими во вкладке «Чарты»; правки и статистика хранятся в этом браузере.</p></div>
+</header>
+
+<style>
+.grid{display:grid;grid-template-columns:repeat(13,minmax(0,1fr));gap:2px;width:100%;max-width:580px;user-select:none;-webkit-user-select:none}
+.grid.paint{touch-action:none;cursor:crosshair}
+.c{aspect-ratio:1;display:flex;align-items:center;justify-content:center;font:600 clamp(8px,1.55vw,12.5px)/1 Barlow,sans-serif;border-radius:3px;position:relative}
+.c.ar{background:var(--r);color:#fff}.c.al{background:#e0ad2e;color:#1b1405}.c.ap{background:#8e5bd6;color:#fff}.c.ac{background:var(--c);color:#fff}.c.af{background:var(--f);color:#6f9585}
+.c.na{opacity:.22}.c.hl{outline:3px solid var(--gold);outline-offset:-1px;z-index:2;animation:pl .5s 3 alternate}
+@keyframes pl{to{transform:scale(1.35)}}
+.c.bad{box-shadow:inset 0 0 0 2px #fff;background-image:repeating-linear-gradient(45deg,rgba(0,0,0,.4) 0 3px,transparent 3px 6px)}
+.lgd{display:flex;flex-wrap:wrap;gap:6px 16px;margin:10px 0;font-size:14px}
+.lgd b{display:inline-block;width:14px;height:14px;border-radius:3px;margin-right:6px;vertical-align:-2px}
+.sw-r{background:var(--r)}.sw-l{background:#e0ad2e}.sw-p{background:#8e5bd6}.sw-c{background:var(--c)}.sw-f{background:var(--f);border:1px solid var(--line)}
+.chips{display:flex;flex-wrap:wrap;gap:6px}
+.chips button{min-height:38px;padding:0 12px;font-size:14px;border-radius:20px}
+.chips button.on{background:var(--ink);color:#0b261d;border-color:var(--ink)}
+.chips .gl{width:100%;font-size:13px;color:var(--mut);margin-top:6px}
+</style>
+
+<style>
+.qwrap{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:clamp(18px,3vw,40px);align-items:start}
+.table{background:radial-gradient(90% 80% at 50% 30%,#18573f,var(--felt2));border:1px solid var(--line);border-radius:28px;padding:clamp(18px,3vw,32px);text-align:center;box-shadow:inset 0 0 60px rgba(0,0,0,.35)}
+.pos{display:inline-block;background:var(--gold);color:#1b1405;font:700 22px/1 'Barlow Condensed';padding:8px 16px;border-radius:30px}
+.desc{margin:12px auto 0;max-width:40ch}
+.cards{display:flex;justify-content:center;gap:14px;margin:22px 0}
+.card{width:clamp(76px,15vw,108px);aspect-ratio:5/7;background:#fbfbf6;color:#151515;border-radius:12px;box-shadow:0 8px 20px rgba(0,0,0,.4),inset 0 -3px 0 #d8d8cf;display:flex;flex-direction:column;align-items:center;justify-content:center;font:700 clamp(34px,7vw,52px)/1 'Barlow Condensed'}
+.card span{font-size:.7em;margin-top:4px}.card.red{color:#c71f2e}
+.acts{display:grid;grid-template-columns:repeat(auto-fit,minmax(90px,1fr));gap:10px}
+.act{min-height:56px;font:700 20px/1 'Barlow Condensed';border:2px solid transparent;color:#fff;display:flex;align-items:center;justify-content:center;gap:8px}
+.act small{font:500 12px Barlow;opacity:.7}
+.br{background:var(--r)}.bl{background:#c99524}.bp{background:#7d4cc6}.bc{background:var(--c)}.bf{background:#2b4e42}
+.act.dim{opacity:.35}.act.ok{border-color:var(--gold);opacity:1}
+.fb{min-height:52px;margin-top:14px;font-size:17px}
+.fb .y{color:#7be38f;font-weight:600}.fb .n{color:#ff8a7e;font-weight:600}
+.fb .note{display:block;font-size:14px;color:var(--mut);margin-top:4px}
+.qbar{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-top:6px;font-size:15px}
+.side h3{font-size:24px;margin-bottom:8px}
+.ph{aspect-ratio:1;max-width:580px;border:1px dashed var(--line);border-radius:12px;display:flex;align-items:center;justify-content:center;color:var(--mut);padding:20px;text-align:center}
+.opts{display:flex;flex-wrap:wrap;gap:8px 20px;margin:14px 0}
+.opts label{display:flex;align-items:center;gap:8px;min-height:44px}
+.opts input{width:20px;height:20px;accent-color:var(--gold)}
+.st{display:grid;gap:6px;margin-top:10px}
+.st div{display:grid;grid-template-columns:7em minmax(0,1fr) 4.5em 3.5em;gap:10px;align-items:center;font-size:14px}
+.st i{display:block;height:8px;border-radius:4px;background:var(--f)}.st i b{display:block;height:100%;border-radius:4px;background:var(--gold)}
+.st span{text-align:right;white-space:nowrap}
+details{margin-top:22px;border-top:1px solid var(--line);padding-top:12px}
+summary{cursor:pointer;font:700 22px 'Barlow Condensed';min-height:44px;display:flex;align-items:center}
+@media(max-width:820px){.qwrap{grid-template-columns:minmax(0,1fr)}}
+</style>
+<main>
+<section id="quiz" class="band view"><div class="wrap">
+  <div class="qwrap">
+    <div class="table">
+      <div><span class="pos" id="qpos">UTG</span><span class="pos2" id="qctx"></span></div>
+      <p class="desc" id="qdesc"></p>
+      <div class="cards" id="qcards"></div>
+      <div class="acts" id="qacts"></div>
+      <div class="fb" id="qfb"></div>
+      <div class="qbar"><span id="qscore" class="mut"></span><button id="qnext">Следующая ↵</button></div>
+    </div>
+    <div class="side">
+      <h3 id="qside">Чарт спота</h3>
+      <div id="qgrid"><div class="ph">Чарт откроется после ответа</div></div>
+      <div class="lgd" id="qlgd"></div>
+    </div>
+  </div>
+  <details open><summary>Какие споты тренировать</summary>
+    <div class="chips" id="qchips"></div>
+    <div class="opts">
+      <label><input type="checkbox" id="focus"> Только пограничные руки</label>
+      <label><input type="checkbox" id="auto" checked> Авто-переход после верного ответа</label>
+      <label><input type="checkbox" id="mixs"> Смешивать стеки</label>
+      <label><input type="checkbox" id="mixc"> Смешивать стадии</label>
+    </div>
+    <p class="mut" style="font-size:14px;margin:0">Клавиши: 1/2/3 — действие, Enter или пробел — следующая раздача. Руки, в которых вы ошиблись, выпадают чаще.</p>
+  </details>
+  <details><summary>Статистика</summary>
+    <div class="st" id="qstats"></div><h3 style="margin-top:18px;font-size:20px">По стекам</h3><div class="st" id="qstk"></div>
+    <p><button id="qreset">Сбросить статистику</button></p>
+  </details>
+</div></section>
+
+<style>
+.two{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);gap:clamp(18px,3vw,40px);align-items:start}
+.panel h2{font-size:clamp(28px,4vw,40px)}
+.brush{display:flex;gap:8px;flex-wrap:wrap;margin:12px 0}
+.brush button{color:#fff;font-weight:600;border:2px solid transparent}
+.brush button.on{border-color:var(--gold)}
+.row{display:flex;gap:10px;flex-wrap:wrap;margin:12px 0}
+.res{font-size:18px;margin-top:8px}
+.res big{font:700 44px/1 'Barlow Condensed';color:var(--gold);display:block}
+.errs{font-size:14px;color:var(--mut);margin-top:8px}
+textarea,input[type=text]{width:100%;background:#0a2018;color:var(--ink);border:1px solid var(--line);border-radius:10px;padding:10px;font:16px/1.4 Barlow}
+textarea{min-height:120px}
+label.f{display:block;font-size:14px;color:var(--mut);margin:10px 0 4px}
+@media(max-width:820px){.two{grid-template-columns:minmax(0,1fr)}}
+</style>
+<section id="mem" class="band view" hidden><div class="wrap two">
+  <div><div class="grid paint" id="mgrid"></div></div>
+  <div class="panel">
+    <h2 id="mtitle">Нарисуйте чарт</h2>
+    <p class="mut" id="mdesc"></p>
+    <div class="chips" id="mchips"></div>
+    <div class="brush" id="mbrush"></div>
+    <div class="row"><button id="mcheck">Проверить</button><button id="mclear">Очистить</button><button id="mshow">Показать ответ</button></div>
+    <div class="res" id="mres"></div>
+  </div>
+</div></section>
+
+<section id="charts" class="band view" hidden><div class="wrap two">
+  <div><div class="grid" id="cgrid"></div><div class="lgd" id="clgd"></div></div>
+  <div class="panel">
+    <h2 id="ctitle">Чарт</h2>
+    <p class="mut" id="cdesc"></p>
+    <div class="chips" id="cchips"></div>
+    <div class="row"><button id="cedit">Редактировать кистью</button><button id="creset">Вернуть шаблон</button></div>
+    <div class="brush" id="cbrush" hidden></div>
+    <label class="f" for="cr" id="crl">Рейз — диапазоном</label><input type="text" id="cr" spellcheck="false">
+    <label class="f" for="cl" id="cll">Лимп — диапазоном</label><input type="text" id="cl" spellcheck="false">
+    <label class="f" for="cp" id="cpl">Пуш — диапазоном</label><input type="text" id="cp" spellcheck="false">
+    <label class="f" for="cc" id="ccl">Колл — диапазоном</label><input type="text" id="cc" spellcheck="false">
+    <div class="row"><button id="capply">Применить диапазоны</button></div>
+    <p class="mut" style="font-size:14px">Экспортируются только ваши изменённые чарты. Ключ: вариант|стадия (cev, bub, two, ft)|стек|спот.</p>
+    <p class="mut" style="font-size:14px">Нотация: 22+, A2s+, KTo+, A5s-A2s, 77-55, T9 (s и o). Остальное — фолд.</p>
+    <details><summary>Экспорт / импорт всех чартов</summary>
+      <textarea id="io" spellcheck="false" placeholder='{"gto|cev|40|utg":{"r":"22+,A2s+","c":""}}'></textarea>
+      <div class="row"><button id="exp">Экспорт и копировать</button><button id="imp">Импортировать</button></div>
+      <p class="mut" id="iomsg" style="font-size:14px"></p>
+    </details>
+  </div>
+</div></section>
+</main>
+
+<script>
+{
+const RK={
+PD:'AA KK QQ JJ TT 99 88 AKs 77 66 AQs KQs AJs 55 KJs QJs 44 ATs AKo KTs QTs A9s JTs AQo A8s A7s AJo A6s Q9s K9s 33 KQo A5s T9s A4s KJo K8s ATo A3s K7s J9s QJo 98s K6s A2s Q8s KTo A9o K5s T8s A8o A7o K4s 22 Q7s A6o J8s QTo A5o 87s Q6s K9o K3s T7s K2s A4o Q5s K8o JTo A3o J7s 97s Q4s Q9o Q3s Q8o Q2s A2o K7o K6o K5o J6s J9o 76s T6s J5s 86s J4s 65s T9o T5s 96s Q7o K4o Q6o J3s J8o K3o K2o J2s T8o 98o T4s 85s Q5o J7o 75s Q4o 54s 95s 64s T3s Q3o 43s J6o J5o T7o T2s T6o 97o 87o 94s 53s 93s Q2o 92s 74s 84s J4o 83s J3o 82s T5o 32s 63s 86o J2o T4o 76o 42s 96o T3o 95o 73s 52s 72s 75o 85o T2o 62s 94o 93o 65o 84o 92o 64o 74o 83o 54o 63o 73o 53o 82o 43o 42o 72o 52o 62o 32o',
+PS:'AA KK QQ JJ TT 99 88 AKs 77 AQs KQs AJs 66 KJs ATs 55 AKo QJs A9s AQo AJo KTs A8s A7s A6s QTs 44 K9s A5s JTs KQo ATo KJo A4s K8s Q9s A3s K7s KTo A9o A8o A7o T9s QJo K6s A2s Q8s K5s A6o 33 J9s K4s Q7s A5o QTo K9o 98s T8s A4o J8s Q6s K8o A3o K3s Q9o K2s Q5s Q8o JTo J7s A2o 22 Q4s 87s K7o Q3s K6o T7s K5o Q2s J9o 97s J6s T6s J5s J4s Q7o K4o Q6o J8o T9o T5s K3o K2o J3s 86s T8o 76s Q5o J7o J2s Q4o 96s 98o 65s T4s Q3o 95s T3s J6o 85s J5o T7o T6o Q2o 75s 97o T2s 64s 54s 94s 87o 93s 92s J4o J3o 43s T5o 84s J2o T4o 83s 53s 86o 82s 74s 96o T3o 95o 76o 63s 85o 73s 32s 75o 42s 72s T2o 94o 93o 84o 52s 92o 62s 65o 74o 83o 64o 63o 54o 73o 82o 53o 72o 43o 42o 52o 62o 32o',
+PU:'AA KK QQ JJ TT 99 88 AKs AQs AJs AKo 77 KQs ATs KJs AQo AJo 66 A9s KTs A8s A7s KQo ATo QJs KJo A6s 55 K9s A5s QTs KTo A9o A4s K8s Q9s A8o A7o A3s K7s QJo A6o 44 JTs A5o K6s A2s Q8s QTo K5s K9o K4s Q7s A4o K8o A3o J9s Q9o T9s Q8o JTo A2o J8s Q6s K7o K6o K3s K5o T8s 33 K2s Q5s J7s J9o 98s Q4s Q3s T7s Q2s Q7o K4o Q6o J8o T9o K3o J6s K2o T6s J5s J4s T8o 87s Q5o J7o 97s Q4o 22 T5s 98o J3s Q3o J2s 96s J6o J5o T7o T6o T4s 86s 95s Q2o 97o T3s 85s 87o 76s J4o 65s J3o T5o T2s 94s J2o 93s T4o 86o 75s 92s 64s 96o T3o 84s 95o 76o 83s 82s 54s 74s 85o 75o 53s 43s 63s T2o 94o 93o 84o 73s 92o 72s 65o 74o 83o 52s 42s 64o 62s 63o 54o 32s 73o 82o 53o 72o 43o 42o 52o 62o 32o',
+VA:'AA KK QQ AKs JJ AKo TT AQs AJs AQo AJo 99 ATs 88 ATo 77 66 A9s KQs A8s A9o 55 44 KJs A8o A7s KQo 33 A6s 22 A5s KTs A7o A4s A3s KJo A2s QJs A6o A5o T9s A4o A3o K9s QTs T8s JTs A2o KTo K8s 65s Q9s J9s QJo 98s K7s 76s K6s 75s K9o Q8s 87s QTo J8s 64s 54s 97s 96s 86s T9o K5s K4s JTo Q7s K8o K3s T7s J7s Q6s Q9o 43s K2s 53s 95s J6s 85s J5s 74s Q5s T8o J4s Q4s 73s J9o Q3s J3s Q2s 98o T6s 97o 96o 87o 86o K7o T5s K6o J8o 52s 63s K5o T4s T3s T2s K4o 65o 42s 84s 94s Q8o 62s T7o 83s 64o 76o 72s 82s 93s Q7o J2s 32s 92s J7o 54o Q6o T6o K3o Q5o K2o 63o 75o Q4o 74o 85o J6o T5o Q3o J5o Q2o J4o 95o 94o 84o 43o J3o 53o 73o 52o T4o 93o J2o T3o T2o 83o 42o 92o 72o 82o 62o 32o',
+
+};
+for(const k in RK)RK[k]=RK[k].split(' ');
+const STACKS=[100,80,60,40,30,25,20,15,10];
+const CTX=[['cev','ChipEV'],['bub','Бабл'],['two','Два стола'],['ft','Финалка']];
+const CXN=Object.fromEntries(CTX);
+const POS={utg:'UTG',utg1:'UTG+1',mp:'MP',hj:'HJ',co:'CO',btn:'BTN',sb:'SB'};
+const GRP={open:'Открытие',limp:'SB лимп',bbl:'BB против лимпа',def:'Защита',v3b:'Против 3-бета'};
+const SP=[
+ {id:'utg',k:'open',n:'UTG',p:[16,16,17,18,18,17,16,10,14]},
+ {id:'utg1',k:'open',n:'UTG+1',p:[18,18,19,20,20,19,18,11,15]},
+ {id:'mp',k:'open',n:'MP',p:[21,21,22,24,24,23,22,13,17]},
+ {id:'hj',k:'open',n:'HJ',p:[26,26,27,29,29,28,27,16,21]},
+ {id:'co',k:'open',n:'CO',p:[33,33,34,37,37,35,34,21,27]},
+ {id:'btn',k:'open',n:'BTN',p:[48,48,50,52,50,48,46,28,38]},
+ {id:'sb',k:'open',n:'SB',p:[42,43,44,45,45,45,46,40,55],mx:[[5,86,0],[8,80,0],[15,70,0],[22,38,0],[15,40,6],[10,40,12],[6,38,18],[0,35,28],[0,30,40]]},
+ {id:'sblimp',k:'limp',n:'SB лимп vs изо',hero:'SB',vil:'BB',p:[0,0,0,0,0,0,0,0,0]},
+ {id:'bblimp',k:'bbl',n:'BB vs лимп SB',hero:'BB',vil:'SB',p:[0,0,0,0,0,0,0,0,0]},
+ {id:'bbutg',k:'def',n:'BB vs UTG',hero:'BB',vil:'UTG',p:[[4.7,46.3],[4.7,45],[5,40],[4,40],[6,38],[6,37],[7,36],[0,13],[0,19]]},
+ {id:'bbmp',k:'def',n:'BB vs MP',hero:'BB',vil:'MP',p:[[6,44],[6,44],[6,44],[5,44],[7,42],[7,41],[8,40],[0,15],[0,22]]},
+ {id:'bbhj',k:'def',n:'BB vs HJ',hero:'BB',vil:'HJ',p:[[8.1,61.7],[8,58],[7,47],[6,46],[8,44],[9,43],[10,42],[0,16],[0,24]]},
+ {id:'bbsb',k:'def',n:'BB vs рейз SB',hero:'BB',vil:'SB',p:[[14,72],[14,72],[13,71],[12,70],[13,66],[14,62],[15,58],[0,38],[0,48]]},
+ {id:'bbbtn',k:'def',n:'BB vs BTN',hero:'BB',vil:'BTN',p:[[13,60],[13,60],[12,60],[10,58],[12,58],[13,56],[15,55],[0,24],[0,33]]},
+ {id:'bbco',k:'def',n:'BB vs CO',hero:'BB',vil:'CO',p:[[10,50],[10,50],[9,50],[8,48],[10,46],[11,45],[12,44],[0,18],[0,26]]},
+ {id:'sbbtn',k:'def',n:'SB vs BTN',hero:'SB',vil:'BTN',p:[[14,14],[14,14],[14,14],[15,15],[15,15],[15,15],[16,16],[0,18],[0,25]]},
+ {id:'btnco',k:'def',n:'BTN vs CO',hero:'BTN',vil:'CO',p:[[9,23],[9,23],[9,22],[8,20],[10,16],[11,14],[12,13],[0,14],[0,19]]},
+ {id:'utg1vutg',k:'def',n:'UTG+1 vs UTG',hero:'UTG+1',vil:'UTG',p:[[5.8,9.7],[5.8,9.7],[5.8,9.2],[5.5,7.8],[6.4,6.3],[6.7,5.3],[7.0,4.8],[0,7.5],[0,9.9]]},
+ {id:'mpvutg',k:'def',n:'MP vs UTG',hero:'MP',vil:'UTG',p:[[5.9,11.2],[5.9,11.2],[5.9,10.6],[5.6,9.0],[6.5,7.3],[6.8,6.2],[7.1,5.6],[0,7.7],[0,10.0]]},
+ {id:'hjvutg',k:'def',n:'HJ vs UTG',hero:'HJ',vil:'UTG',p:[[5.8,13.1],[5.8,13.1],[5.8,12.4],[5.5,10.5],[6.4,8.5],[6.7,7.2],[7.0,6.5],[0,7.5],[0,9.9]]},
+ {id:'covutg',k:'def',n:'CO vs UTG',hero:'CO',vil:'UTG',p:[[5.6,17.1],[5.6,17.1],[5.6,16.2],[5.3,13.7],[6.2,11.1],[6.4,9.4],[6.7,8.6],[0,7.3],[0,9.5]]},
+ {id:'btnvutg',k:'def',n:'BTN vs UTG',hero:'BTN',vil:'UTG',p:[[5.5,22.2],[5.5,22.2],[5.5,21.1],[5.3,17.8],[6.1,14.4],[6.4,12.2],[6.7,11.1],[0,7.2],[0,9.4]]},
+ {id:'sbvutg',k:'def',n:'SB vs UTG',hero:'SB',vil:'UTG',p:[[5.5,17.6],[5.5,17.6],[5.5,16.7],[5.2,14.1],[6.1,11.4],[6.3,9.7],[6.6,8.8],[0,7.2],[0,9.3]]},
+ {id:'mpvutg1',k:'def',n:'MP vs UTG+1',hero:'MP',vil:'UTG+1',p:[[6.6,11.5],[6.6,11.5],[6.6,10.9],[6.3,9.2],[7.3,7.5],[7.6,6.3],[7.9,5.8],[0,8.6],[0,11.2]]},
+ {id:'hjvutg1',k:'def',n:'HJ vs UTG+1',hero:'HJ',vil:'UTG+1',p:[[6.5,13.6],[6.5,13.6],[6.5,12.9],[6.2,10.9],[7.2,8.8],[7.5,7.5],[7.8,6.8],[0,8.5],[0,11.0]]},
+ {id:'covutg1',k:'def',n:'CO vs UTG+1',hero:'CO',vil:'UTG+1',p:[[6.3,18],[6.3,18],[6.3,17.1],[6.0,14.4],[6.9,11.7],[7.2,9.9],[7.6,9.0],[0,8.2],[0,10.7]]},
+ {id:'btnvutg1',k:'def',n:'BTN vs UTG+1',hero:'BTN',vil:'UTG+1',p:[[6.2,23.6],[6.2,23.6],[6.2,22.4],[5.9,18.9],[6.8,15.3],[7.1,13.0],[7.4,11.8],[0,8.1],[0,10.5]]},
+ {id:'sbvutg1',k:'def',n:'SB vs UTG+1',hero:'SB',vil:'UTG+1',p:[[6.3,19],[6.3,19],[6.3,18.1],[6.0,15.2],[6.9,12.3],[7.2,10.5],[7.6,9.5],[0,8.2],[0,10.7]]},
+ {id:'bbvutg1',k:'def',n:'BB vs UTG+1',hero:'BB',vil:'UTG+1',p:[[5.5,52],[5.5,52],[5.5,49.4],[5.2,41.6],[6.1,33.8],[6.3,28.6],[6.6,26.0],[0,7.2],[0,9.3]]},
+ {id:'hjvmp',k:'def',n:'HJ vs MP',hero:'HJ',vil:'MP',p:[[7.5,14.3],[7.5,14.3],[7.5,13.6],[7.1,11.4],[8.2,9.3],[8.6,7.9],[8.9,7.2],[0,9.7],[0,12.7]]},
+ {id:'covmp',k:'def',n:'CO vs MP',hero:'CO',vil:'MP',p:[[7.3,18.7],[7.3,18.7],[7.3,17.8],[6.9,15.0],[8.0,12.2],[8.4,10.3],[8.8,9.3],[0,9.5],[0,12.4]]},
+ {id:'btnvmp',k:'def',n:'BTN vs MP',hero:'BTN',vil:'MP',p:[[7.4,24.3],[7.4,24.3],[7.4,23.1],[7.0,19.4],[8.1,15.8],[8.5,13.4],[8.9,12.2],[0,9.6],[0,12.6]]},
+ {id:'sbvmp',k:'def',n:'SB vs MP',hero:'SB',vil:'MP',p:[[7.5,19.4],[7.5,19.4],[7.5,18.4],[7.1,15.5],[8.2,12.6],[8.6,10.7],[9.0,9.7],[0,9.8],[0,12.8]]},
+ {id:'bbvmp',k:'def',n:'BB vs MP',hero:'BB',vil:'MP',p:[[6.6,56.1],[6.6,56.1],[6.6,53.3],[6.3,44.9],[7.3,36.5],[7.6,30.9],[7.9,28.1],[0,8.6],[0,11.2]]},
+ {id:'covhj',k:'def',n:'CO vs HJ',hero:'CO',vil:'HJ',p:[[8.5,20],[8.5,20],[8.5,19.0],[8.1,16.0],[9.4,13.0],[9.8,11.0],[10.2,10.0],[0,11.1],[0,14.4]]},
+ {id:'btnvhj',k:'def',n:'BTN vs HJ',hero:'BTN',vil:'HJ',p:[[8.7,25.7],[8.7,25.7],[8.7,24.4],[8.3,20.6],[9.6,16.7],[10.0,14.1],[10.4,12.8],[0,11.3],[0,14.8]]},
+ {id:'sbvhj',k:'def',n:'SB vs HJ',hero:'SB',vil:'HJ',p:[[9.3,22.2],[9.3,22.2],[9.3,21.1],[8.8,17.8],[10.2,14.4],[10.7,12.2],[11.2,11.1],[0,12.1],[0,15.8]]},
+ {id:'sbvco',k:'def',n:'SB vs CO',hero:'SB',vil:'CO',p:[[11.7,12.6],[11.7,12.6],[11.7,12.0],[11.1,10.1],[12.9,8.2],[13.5,6.9],[14.0,6.3],[0,15.2],[0,19.8]]},
+ {id:'utg3b',k:'v3b',n:'UTG vs 3-бет',op:'utg',vil:'CO',p:[[3,10],[3,10],[3.5,10],[4,8],[5,8],[0,7],[0,8]]},
+ {id:'co3b',k:'v3b',n:'CO vs 3-бет',op:'co',vil:'BTN',p:[[4.5,14],[4.5,14],[5,14],[7,13],[9,12],[0,12],[0,13]]},
+ {id:'btn3b',k:'v3b',n:'BTN vs 3-бет',op:'btn',vil:'BB',p:[[5,22],[5,22],[5.5,22],[8,20],[11,19],[0,18],[0,19]]},
+ {id:'sb3b',k:'v3b',n:'SB vs 3-бет',op:'sb',vil:'BB',p:[[6,24],[6,24],[6.5,24],[9,20],[11,20],[0,18],[0,20]]}
+];
+const CF={cev:{open:1,push:1,r3:1,def:1,call:1,v3b:1},bub:{open:.88,push:.85,r3:.75,def:.8,call:.6,v3b:.7},two:{open:.96,push:.95,r3:.9,def:.9,call:.8,v3b:.85},ft:{open:.93,push:.92,r3:.85,def:.85,call:.72,v3b:.78}};
+/* Эксплойт под регов ABI 20 (аналитика с доски Miro): множители к GTO-открытию.
+   Глубоко (60bb+): солвер с локами поля открывает CO 60% против 41% GTO, BTN 83% против 61%. */
+const EXD={utg:1.1,utg1:1.1,mp:1.12,hj:1.15,co:1.5,btn:1.4,sb:1.1};
+const EXM={utg:1.05,utg1:1.05,mp:1.07,hj:1.1,co:1.25,btn:1.25,sb:1.05};
+const EXO={utg:1,utg1:1,mp:1,hj:1,co:1,btn:1,sb:1};
+const LBL='A5o A4o A3o A2o A9o A8o A7o A6o K9o Q9o J9o K8o Q8o K7o A5s A4s A3s A2s K9s Q9s J9s T8s 76s 65s'.split(' ');
+const BL='A5s A4s A3s A2s K9s K8s Q9s J9s T8s 97s 76s 65s 54s K7s K6s K5s Q8s J8s 86s 75s 64s A9o KJo QJo'.split(' ');
+const CXNOTE={cev:'',bub:' Бабл: ICM давит — тайтовее, особенно коллы олл-инов.',two:' Два стола: умеренное ICM-давление.',ft:' Финалка (средний стек): коллы олл-инов заметно уже.'};
+const COVN={eq:'Равные стеки',we:'Мы покрываем',they:'Нас покрывают'};
+const cxk=(stg,cov)=>stg==='cev'||!cov||cov==='eq'?stg:stg+'-'+cov;
+const cxs=cx=>{const p=String(cx).split('-');return [p[0],p[1]||'eq']};
+function cf(cx){const [g,cov]=cxs(cx),b=CF[g]||CF.cev;if(cov==='eq')return b;const k=cov==='we'?.4:1.5,o={};
+  for(const n in b){o[n]=Math.max(.3,1-(1-b[n])*k);if(cov==='we'&&['open','push','r3'].includes(n))o[n]*=1.08}return o}
+const cxName=cx=>{const [g,cov]=cxs(cx);return CXN[g]+(cov==='we'?' · мы покрываем':cov==='they'?' · нас покрывают':'')};
+const cxNote=cx=>{const [g,cov]=cxs(cx);return (CXNOTE[g]||'')+(cov==='we'?' Мы покрываем соперника: вылетает он, а не мы — давим шире и коллируем его олл-ины шире.':cov==='they'?' Соперник покрывает нас: ошибка стоит вылета — играем тайтовее, особенно коллы олл-инов.':'')};
+
+const RANKS='AKQJT98765432',R2='23456789TJQKA',rv=c=>R2.indexOf(c);
+const HANDS=[];for(let i=0;i<13;i++)for(let j=0;j<13;j++)HANDS.push({i,j,k:i===j?RANKS[i]+RANKS[j]:i<j?RANKS[i]+RANKS[j]+'s':RANKS[j]+RANKS[i]+'o'});
+const ALL=new Set(HANDS.map(h=>h.k));
+const combos=k=>k.length===2?6:k[2]==='s'?4:12;
+function expand(tok){
+  tok=tok.trim().toUpperCase().replace(/S$/,'s').replace(/O$/,'o').replace(/S\+$/,'s+').replace(/O\+$/,'o+').replace(/S-/,'s-').replace(/O-/,'o-');
+  const out=[];if(!tok)return out;
+  const add=(a,b,s)=>{if(rv(a)<0||rv(b)<0)return;if(a===b){out.push(a+b);return}const hi=rv(a)>rv(b)?a:b,lo=hi===a?b:a;if(s!=='o')out.push(hi+lo+'s');if(s!=='s')out.push(hi+lo+'o')};
+  if(tok.includes('-')){const[x,y]=tok.split('-');if(!x||!y)return out;
+    if(x[0]===x[1]){const a=rv(x[0]),b=rv(y[0]);for(let r=Math.min(a,b);r<=Math.max(a,b);r++)add(R2[r],R2[r],'')}
+    else{const s=x[2]||'',a=rv(x[1]),b=rv(y[1]);for(let r=Math.min(a,b);r<=Math.max(a,b);r++)add(x[0],R2[r],s)}
+    return out}
+  const plus=tok.endsWith('+'),t=plus?tok.slice(0,-1):tok;
+  if(t.length<2)return out;
+  if(t[0]===t[1]){if(plus)for(let r=rv(t[0]);r<=12;r++)add(R2[r],R2[r],'');else add(t[0],t[0],'');return out}
+  const s=t[2]||'';
+  if(plus){const hi=rv(t[0])>rv(t[1])?t[0]:t[1],lo=hi===t[0]?t[1]:t[0];for(let r=rv(lo);r<rv(hi);r++)add(hi,R2[r],s)}else add(t[0],t[1],s);
+  return out}
+const parse=str=>{const st=new Set();(str||'').split(/[,\s]+/).forEach(t=>expand(t).forEach(h=>st.add(h)));return st};
+function build(d){const R=parse(d.r),P=parse(d.p),L=parse(d.l),C=parse(d.c),ch={};HANDS.forEach(h=>ch[h.k]=R.has(h.k)?'r':P.has(h.k)?'p':L.has(h.k)?'l':C.has(h.k)?'c':'f');return ch}
+const toStr=(ch,a)=>HANDS.filter(h=>ch[h.k]===a).map(h=>h.k).join(',');
+
+/* ---------- хранилище + перенос из версии 1 ---------- */
+let S={cu:{},stats:{},mist:{},best:{},sel:null,auto:true,focus:false,mixS:false,mixC:false,st:40,cx:'cev',v:'gto'};
+try{const x=JSON.parse(localStorage.getItem('rt_v1'));if(x)S=Object.assign(S,x)}catch(e){}
+if(!S.ver){
+  const mv=o=>{const n={};for(const k in o){const p=k.split('|');n[[p[0],'cev','40',...p.slice(1)].join('|')]=o[k]}return n};
+  if(S.custom){for(const v in S.custom)for(const id in S.custom[v])S.cu[`${v}|cev|40|${id}`]=S.custom[v][id];delete S.custom}
+  S.stats=mv(S.stats||{});S.mist=mv(S.mist||{});S.best=mv(S.best||{});S.ver=2;
+}
+const save=()=>{try{localStorage.setItem('rt_v1',JSON.stringify(S))}catch(e){}};
+if(!S.sel)S.sel=SP.map(s=>s.id);
+SP.forEach(s=>{if(s.k==='v3b'&&!S.sel.includes(s.id)&&!S.seen3b)S.sel.push(s.id)});S.seen3b=1;
+['bbutg','bbmp','bbhj'].forEach(id=>{if(!S.seenBB&&!S.sel.includes(id))S.sel.push(id)});S.seenBB=1;
+let V=S.v,ST=S.st,CX=S.cx,COV=S.cov||'eq';const curCx=()=>cxk(CX,COV);
+['sblimp'].forEach(id=>{if(!S.seenLimp&&!S.sel.includes(id))S.sel.push(id)});S.seenLimp=1;
+['bblimp','bbsb'].forEach(id=>{if(!S.seenSBBB&&!S.sel.includes(id))S.sel.push(id)});S.seenSBBB=1;
+['utg1vutg','mpvutg','hjvutg','covutg','btnvutg','sbvutg'].forEach(id=>{if(!S.seenVU&&!S.sel.includes(id))S.sel.push(id)});S.seenVU=1;
+['mpvutg1', 'hjvutg1', 'covutg1', 'btnvutg1', 'sbvutg1', 'bbvutg1', 'hjvmp', 'covmp', 'btnvmp', 'sbvmp', 'bbvmp'].forEach(id=>{if(!S.seenVU2&&!S.sel.includes(id))S.sel.push(id)});S.seenVU2=1;
+['covhj','btnvhj','sbvhj'].forEach(id=>{if(!S.seenVH&&!S.sel.includes(id))S.sel.push(id)});S.seenVH=1;
+['btnco','sbvco','bbco','sbbtn','bbbtn'].forEach(id=>{if(!S.seenVC&&!S.sel.includes(id))S.sel.push(id)});S.seenVC=1;
+const $=id=>document.getElementById(id);
+const spot=id=>SP.find(s=>s.id===id);
+const avail=(sp,st)=>sp.k!=='v3b'||st>=20;
+const vname=v=>v==='gto'?'GTO':v==='ag'?'Активный рег':'Тайтовый рег (ABI 20)';
+
+/* ---------- модель спота ---------- */
+function base(sp,st){const i=STACKS.indexOf(st),x=sp.p[i];return sp.k==='limp'||sp.k==='bbl'?[0,0]:sp.k==='open'?[x,x]:x}
+const LIMPF=st=>st>=60?{c:.55,r:.1,p:0}:st>=40?{c:.43,r:.05,p:.08}:st>=20?{c:.5,r:0,p:.15}:{c:st>=15?.45:.55,r:0,p:0};
+const ISO={100:[45,0],80:[45,0],60:[44,0],40:[43,0],30:[34,6],25:[28,12],20:[20,18],15:[0,30],10:[0,42]};
+const PSH={40:.1,30:.35,25:.55,20:.75};
+function info(sp,st,cx,v){
+  const [r0,t0]=base(sp,st),o={L:{f:'Фолд',c:'Колл'}};
+  if(sp.mx){const [r0,l0,p0]=sp.mx[STACKS.indexOf(st)];o.a=[...(r0?['r']:[]),'l',...(p0?['p']:[]),'f'];o.L.r='Рейз';o.L.l='Лимп';o.L.p='Пуш';
+    o.d='Все сфолдили до SB, остался BB. '+(r0?'Рейз, ':'')+'лимп'+(p0?', пуш':'')+' или фолд?';
+    o.note=v==='ex'?'Тайтовый BB редко изолирует лимпы — лимпуем шире, рейзим чуть меньше.':v==='ag'?'Активный BB часто изолирует лимпы — меньше лимпа, больше рейзов и пушей.':'Смешанная стратегия SB: рейз — сильные руки и часть блефов, лимп — середина диапазона'+(st<=25?' плюс ловушки сильнейшими руками':'')+(p0?', пуш — руки, которым неудобно играть постфлоп.':'.');
+    o.note+=cxNote(cx);return o}
+  if(sp.k==='limp'){const f=LIMPF(st);
+    if(st<=15){o.a=['c','f'];o.d='Вы залимпили с SB, BB пошёл олл-ин. Колл или фолд?'}
+    else{o.a=[...(f.r?['r']:[]),...(f.p?['p']:[]),'c','f'];o.L.c='Лимп-колл';o.L.f='Лимп-фолд';o.L.p='Лимп-пуш';o.L.r='Лимп-рейз';o.d='Вы залимпили с SB, BB изолировал до '+(st>=40?'3.5':'3')+'bb. Ваше действие?'}
+    o.note=v==='ex'?'Тайтовый BB изолирует в основном сильными руками — лимп-фолдим чаще.':v==='ag'?'Активный BB изолирует широко — лимп-коллим и лимп-пушим шире.':'Коллируем по шансам банка'+(f.p?', сильнейшими руками лимп-пушим (ловушка).':'.');
+    o.note+=cxNote(cx);return o}
+  if(sp.k==='bbl'){const [ir,ip]=ISO[st];o.a=[...(ir?['r']:[]),...(ip?['p']:[]),'c'];o.L.r='Изо-рейз';o.L.p='Олл-ин';o.L.c='Чек';
+    o.d='SB залимпил, вы на BB. Изолировать, пушить или чекнуть?';
+    o.note=(v==='gto'&&st===40&&cx==='cev'?'Чарт из GTOBase (40bb): изо 42.6%, чек 57.4%, пушей нет. ':'')+(v==='ex'?'Тайтовый SB лимпует слабые руки и часто фолдит на изо — изолируем шире.':v==='ag'?'Активный SB часто лимп-рейзит и лимп-коллит — изолируем уже, больше на вэлью.':'Изо-рейз — сильные руки и блефы с блокерами, остальное чек. На коротких стеках часть изо идёт пушем.');
+    if(v==='ex')o.note=o.note;o.note+=cxNote(cx);return o}
+  if(sp.k==='open'){const push=st<=15;o.a=['r','f'];o.L.r=push?'Олл-ин':'Рейз';
+    o.d=(sp.id==='sb'?'Все сфолдили до SB, остался BB. ':'До вас все сфолдили. ')+(push?'Олл-ин или фолд?':'Открываться рейзом?');
+    const late=['co','btn'].includes(sp.id);
+    o.note=v==='ex'?(push?'По пушам в аналитике данных нет — играем как GTO.':st>=60?(late?'Реги ABI 20 3-бетят реже GTO (CO 9% против 15%, BU 10% против 20%), блайнды 3-бетят линейно 6–10%. Солвер с локами поля открывает CO ~60%, BTN ~83%.':'Против ранних опенов реги 3-бетят ~7–8% (GTO 10–13%) — открываем чуть шире GTO.'):'На средних стеках пул чаще отвечает пушем — расширяемся умеренно.'):'Равновесная стратегия (приближение).';}
+  else if(sp.k==='def'){
+    if(st<=15){o.a=['c','f'];o.d=`${sp.vil} пошёл олл-ин, вы на ${sp.hero}. Колл или фолд?`;o.note=v==='ex'?'По коллам пушей в аналитике данных нет — играем как GTO.':'Равновесный колл против пуша (приближение).'}
+    else{const ps=PSH[st]||0;o.L.r='3-бет';o.L.p='Олл-ин';o.a=['r',...(ps?['p']:[]),...(t0>r0?['c']:[]),'f'];o.d=sp.id==='bbsb'?'SB открылся рейзом 3.3bb, вы на BB.':`${sp.vil} открылся 2.2bb, вы на ${sp.hero}.`;
+      const BBN={bbutg:'Реги на BB защищаются против EP 51%, и даже нижняя часть диапазона в плюсе (+0.6bb к фолду) — защищаемся шире GTO.',bbmp:'Реги на BB защищаются против MP 53%, низы в плюсе (+0.5bb к фолду) — защищаемся шире GTO.',bbhj:'Реги на BB защищаются против HJ 55% с плюсом +0.7bb к фолду — защищаемся шире GTO.',bbco:'Против CO реги на BB защищаются 59%. 3-бет низкими блокерами (Ax–Jx офф) даёт +1.0–1.1bb к фолду против +0.4–0.6bb у колла — их 3-бетим, а не коллируем.',bbbtn:'Реги на BB защищаются против BTN всего 58% (GTO ~89%). Солвер против активного BTN: 3-бет ~36%, колл ~56%. Низкие блокеры 3-бетим (+1.0bb против +0.4bb у колла).'};
+      o.note=v==='ex'&&BBN[sp.id]?BBN[sp.id]+(st>=60?'':' На средних стеках 3-бет — пуш, блефы только низкими блокерами.'):v==='ex'?(st>=60?(sp.id==='btnco'?'Пул фолдит на 3-бет 46–61% (солвер ~19%) и 4-бетит ~8% на 80bb+ — 3-бетим почти весь диапазон продолжения вместо колла.':`Реги фолдят на 3-бет: CO 61%, BU 68% (EP 50%) — больше 3-бетов, включая блефы.`):'На 16–50bb пул 4-бетит/пушит на 3-бет ~27% (против 8% на 80bb+) — 3-бет уже и на вэлью, больше коллов.'):'Равновесная стратегия (приближение).'}}
+  else{const co=st<=25;o.L.r=st>=60?'4-бет':'Олл-ин';o.a=co?['c','f']:['r','c','f'];
+    o.d=`Вы открылись с ${POS[sp.op]}, ${sp.vil} ${co?'ответил 3-бетом олл-ин':'сделал 3-бет'}.`;
+    o.note=v==='ex'?(co?'3-бет-пуши регов в основном на вэлью — коллируем чуть уже GTO.':'Реги 3-бетят редко и линейно (BB ~6–8%: TT+, AJs+, AJo+) — фолдим чаще, 4-бетим только на вэлью.'):'Равновесная стратегия (приближение).'}
+  if(v==='ag'){const co=sp.k==='def'?st<=15:sp.k==='v3b'?st<=25:false,late=['co','btn','sb'].includes(sp.id);
+    o.note=sp.k==='open'?(st<=15?'Пуш-фолд против активного рега — как GTO.':late?'Активный рег на блайндах 3-бетит шире — открываемся тайтовее, особенно с CO, BTN и SB.':'Против активных регов чуть тайтовее GTO: убираем руки, которые плохо держат 3-бет.')
+      :sp.k==='def'?(co?'Активный рег пушит шире — коллируем шире.':'Активный рег открывается шире — защищаемся и 3-бетим чуть шире GTO, с блефами.')
+      :(co?'Активный рег 3-бет-пушит шире — коллируем шире.':'Активный рег 3-бетит широко и с блефами — продолжаем шире: больше 4-бетов (включая блефы) и коллов.')}
+  o.note+=cxNote(cx);return o}
+function take(order,elig,excl,pct,out){let c=0;out.forEach(h=>c+=combos(h));for(const h of order){if(!elig.has(h)||excl.has(h)||out.includes(h))continue;const n=combos(h);if(c+n/2>pct*13.26)break;out.push(h);c+=n}return out}
+let GEN={};
+/* GTO 40bb, chipEV — перенесено с ваших скриншотов GTOBase (8-max, анте). Смешанные клетки — по большей доле. */
+const FIXD={
+ utg:{r:'55+,A3s+,K8s+,Q9s+,J9s+,T8s+,ATo+,KJo+'},
+ utg1:{r:'55+,A2s+,K7s+,Q9s+,J8s+,T8s+,98s,87s,76s,65s,ATo+,KJo+'},
+ mp:{r:'44+,A2s+,K5s+,Q8s+,J8s+,T8s+,97s+,87s,76s,65s,A9o+,KTo+,QJo,JTo'},
+ hj:{r:'33+,A2s+,K4s+,Q7s+,J7s+,T7s+,97s+,86s+,76s,65s,54s,A8o+,KTo+,QTo+,JTo'},
+ co:{r:'33+,A2s+,K2s+,Q4s+,J6s+,T6s+,96s+,86s+,75s+,65s,54s,A5o+,K9o+,Q9o+,J9o+,T9o'},
+ btn:{r:'22+,A2s+,K2s+,Q2s+,J2s+,T4s+,95s+,85s+,74s+,64s+,53s+,A2o+,K6o+,Q8o+,J8o+,T8o+,98o,87o'}
+};
+const SBR='AA,AKs,AQs,AJs,ATs,A9s,A8s,A7s,A5s,A4s,KK,KQs,KJs,KTs,K9s,KQo,QQ,QJs,QTs,JJ,JTs,J9s,J4s,J2s,T9s,T8s,T7s,T4s,T3s,T2s,98s,97s,95s,94s,K8o,87s,84s,T7o,97o,87o,75s,65s,54s,52s,42s';
+const SBF='94o,84o,74o,93o,83o,73o,63o,53o,43o,T2o,92o,82o,72o,62o,52o,42o,32o';
+function fixCh(rest,map,base){const ch={};HANDS.forEach(h=>ch[h.k]=base?base[h.k]:rest);for(const [a,str] of map){parse(str).forEach(k=>{if(!base||base[k]!=='f')ch[k]=a})}return ch}
+const FIX={};
+for(const id in FIXD)FIX['gto|cev|40|'+id]=build(FIXD[id]);
+FIX['gto|cev|40|sb']=fixCh('l',[['f',SBF],['r',SBR]]);
+{const sb=FIX['gto|cev|40|sb'],b={};HANDS.forEach(h=>b[h.k]=sb[h.k]==='l'?'c':'f');
+ FIX['gto|cev|40|sblimp']=fixCh('f',[['f','93s,92s,83s,82s,Q7o,J7o,T7o,97o,73s,72s,Q6o,J6o,T6o,96o,86o,76o,62s,Q5o,J5o,T5o,95o,85o,75o,65o,K4o,Q4o,J4o,T4o,74o,64o,54o,42s,K3o,Q3o,J3o,T3o,53o,32s,K2o,Q2o,J2o'],['r','AQs,AJs,AKo,KQs,QQ,JJ,TT,A6o,K5o'],['p','AQo,AJo,ATo,99,88,77,66,33,22']],b)}
+FIX['gto|cev|40|bblimp']=fixCh('c',[['r','AA,AKs,AQs,AJs,ATs,A9s,A8s,A7s,A6s,A5s,A4s,AKo,KK,KQs,KJs,KTs,K9s,K8s,K7s,AQo,KQo,QQ,QJs,QTs,Q9s,Q8s,AJo,KJo,QJo,JJ,JTs,J9s,J8s,ATo,TT,A9o,99,A8o,88,87s,77,76s,72s,T6o,66,65s,T5o,95o,85o,55,54s,T4o,94o,84o,J3o,T3o,83o,63o,A2o,T2o,92o,82o,72o,62o,52o']]);
+FIX['gto|cev|40|bbsb']=fixCh('c',[['f','J6o,T6o,96o,J5o,T5o,95o,85o,75o,Q4o,J4o,T4o,94o,84o,74o,64o,Q3o,J3o,T3o,93o,83o,73o,63o,53o,43o,Q2o,J2o,T2o,92o,82o,72o,62o,52o,42o,32o'],['r','AA,AKs,AQs,AKo,KK,AQo,QQ,AJo,JJ,TT,K3o,A2o,J7o,T7o,A6o,K5o,Q6o,96o,J5o'],['p','66']]);
+
+/* GTO 100bb: ответ на открытие UTG — ваши скриншоты GTOBase (HJ не пришёл — сгенерирован). */
+{/* GTO 40bb, ответы на открытия — скриншоты GTOBase. Правило: ≥30% 3-бета → 3-бет целиком. */
+ const V40={
+ utg1vutg:['AQs,AJs,KQs,QTs,77','AA,AKs,ATs,A9s,A5s,A4s,AKo,KK,KJs,KTs,AQo,KQo,QQ,QJs,AJo,JJ,JTs,TT,99,88'],
+ mpvutg:['AQs,AJs,KQs,QTs,JTs,99,77,66,55','AA,AKs,ATs,A9s,A8s,A5s,A4s,AKo,KK,KJs,KTs,AQo,KQo,QQ,QJs,AJo,JJ,TT,88'],
+ hjvutg:['AQs,AJs,ATs,A9s,KQs,KJs,AQo,QJs,QTs,AJo,JTs,J9s,T9s,99,88,77,66,55,44','AA,AKs,A8s,A7s,A5s,A4s,AKo,KK,KTs,K9s,KQo,QQ,JJ,TT'],
+ covutg:['AQs,AJs,ATs,A9s,A8s,A7s,A6s,A3s,KQs,KJs,QJs,QTs,Q9s,AJo,JTs,J9s,TT,T9s,T8s,99,98s,88,87s,77,76s,66,65s,55,54s,44,33,22','AA,AKs,A5s,A4s,AKo,KK,KTs,K9s,AQo,KQo,QQ,KJo,JJ,ATo'],
+ btnvutg:['AQs,AJs,ATs,A9s,A8s,A7s,A6s,A3s,A2s,KQs,KJs,K9s,K8s,K7s,QJs,QTs,Q9s,AJo,JTs,J9s,J8s,T9s,T8s,99,98s,97s,88,87s,86s,77,76s,66,65s,55,54s,44,33,22','AA,AKs,A5s,A4s,AKo,KK,KTs,AQo,KQo,QQ,KJo,JJ,ATo,TT'],
+ sbvutg:['AQs,AJs,A9s,A8s,A7s,A6s,A3s,A2s,KQs,K9s,K8s,K7s,K6s,K5s,KQo,QTs,Q9s,Q8s,J9s,J8s,T9s,T8s,T7s,99,98s,97s,88,87s,86s,77,76s,75s,66,65s,64s,55,54s,53s,44,33,22','AA,AKs,ATs,A5s,A4s,AKo,KK,KJs,KTs,AQo,QQ,QJs,AJo,KJo,JJ,JTs,ATo,TT'],
+ mpvutg1:['AQs,AJs,KQs,QTs,77,66,55','AA,AKs,ATs,A9s,A8s,A5s,A4s,AKo,KK,KJs,KTs,K9s,AQo,KQo,QQ,QJs,AJo,JJ,JTs,TT,99,88'],
+ hjvutg1:['AQs,AJs,ATs,KQs,KJs,QJs,QTs,JTs,J9s,99,88,77,66,55,44','AA,AKs,A9s,A8s,A7s,A5s,A4s,AKo,KK,KTs,K9s,AQo,KQo,QQ,AJo,JJ,ATo,TT,T9s'],
+ covutg1:['AQs,AJs,ATs,A8s,A7s,A6s,KQs,KJs,QJs,QTs,Q9s,JTs,J9s,T9s,T8s,99,98s,88,77,66,65s,55,44,33,22','AA,AKs,A9s,A5s,A4s,A3s,AKo,KK,KTs,K9s,AQo,KQo,QQ,AJo,KJo,JJ,ATo,TT'],
+ btnvutg1:['AQs,AJs,ATs,A8s,A7s,A6s,A3s,A2s,KQs,KJs,K8s,K7s,AQo,KQo,QJs,QTs,Q9s,JTs,J9s,J8s,T9s,T8s,99,98s,97s,88,87s,77,76s,66,65s,55,54s,44,33,22','AA,AKs,A9s,A5s,A4s,AKo,KK,KTs,K9s,QQ,AJo,KJo,JJ,ATo,TT'],
+ sbvutg1:['AJs,ATs,A9s,A8s,A7s,A6s,A3s,A2s,KQs,K9s,K8s,K7s,K6s,KQo,QTs,Q9s,Q8s,J9s,J8s,T9s,T8s,T7s,99,98s,97s,88,86s,77,76s,75s,66,65s,55,54s,53s,44,33,22','AA,AKs,AQs,A5s,A4s,AKo,KK,KJs,KTs,AQo,QQ,QJs,AJo,KJo,JJ,JTs,ATo,TT,87s'],
+ hjvmp:['AQs,AJs,ATs,KQs,KJs,QJs,QTs,77,66,55,44','AA,AKs,A9s,A8s,A7s,A5s,A4s,AKo,KK,KTs,K9s,AQo,KQo,QQ,AJo,JJ,JTs,J9s,ATo,TT,T9s,99,88'],
+ covmp:['AJs,ATs,A7s,A6s,A2s,KQs,KJs,K8s,QJs,QTs,Q9s,KJo,JTs,T9s,99,98s,88,66,55,44,33,22','AA,AKs,AQs,A9s,A8s,A5s,A4s,A3s,AKo,KK,KTs,K9s,AQo,KQo,QQ,AJo,JJ,J9s,ATo,TT,T8s,77'],
+ btnvmp:['AJs,ATs,A9s,A8s,A6s,A3s,A2s,KQs,KJs,KTs,K8s,K7s,KQo,QJs,QTs,Q9s,Q8s,JTs,J9s,T9s,T8s,99,98s,97s,88,87s,86s,76s,66,65s,55,54s,44,33,22','AA,AKs,AQs,A7s,A5s,A4s,AKo,KK,K9s,K6s,AQo,QQ,AJo,KJo,QJo,JJ,J8s,ATo,KTo,TT,A9o,77'],
+ sbvmp:['AJs,ATs,A8s,A7s,A6s,A3s,A2s,KQs,KJs,K8s,K7s,K6s,K5s,QTs,Q9s,Q8s,KJo,QJo,J9s,J8s,T8s,T7s,98s,97s,88,87s,86s,77,75s,66,65s,55,54s,53s,44,33,22','AA,AKs,AQs,A9s,A5s,A4s,AKo,KK,KTs,K9s,AQo,KQo,QQ,QJs,AJo,JJ,JTs,ATo,TT,T9s,99,76s'],
+ covhj:['AQs,AJs,ATs,A9s,KQs,KJs,QJs,QTs,98s,88,66,55,44,33','AA,AKs,A8s,A7s,A5s,A4s,AKo,KK,KTs,K9s,K8s,AQo,KQo,QQ,Q9s,AJo,KJo,JJ,JTs,J9s,ATo,TT,T9s,T8s,99,77'],
+ btnvhj:['AJs,ATs,A9s,A8s,A7s,A3s,A2s,KQs,KJs,KTs,K7s,K5s,AQo,QJs,QTs,Q9s,Q8s,QJo,JTs,J9s,T9s,T8s,98s,97s,88,87s,86s,77,76s,66,65s,55,54s,44,33,22','AA,AKs,AQs,A6s,A5s,A4s,AKo,KK,K9s,K8s,K6s,KQo,QQ,AJo,KJo,JJ,J8s,ATo,KTo,TT,A9o,99']};
+ for(const id in V40)FIX['gto|cev|40|'+id]=fixCh('f',[['c',V40[id][0]],['r',V40[id][1]]]);
+ FIX['gto|cev|40|sbvhj']=fixCh('f',[['c','AJs,ATs,A8s,A7s,A3s,A2s,KJs,K8s,K7s,K6s,K5s,K4s,Q9s,Q8s,Q7s,QJo,J9s,J8s,T8s,T7s,98s,97s,88,87s,86s,77,75s,66,65s,55,54s,44,33,22'],['r','AA,AKs,AQs,A9s,A6s,A5s,A4s,AKo,KK,KQs,KTs,K9s,AQo,KQo,QQ,QJs,QTs,AJo,KJo,JJ,JTs,ATo,KTo,TT,T9s,A9o,99,76s']]);
+ FIX['gto|cev|40|bbhj']=fixCh('c',[['f','T6o,J5o,T5o,95o,J4o,T4o,94o,84o,Q3o,J3o,T3o,93o,83o,73o,63o,Q2o,J2o,T2o,92o,82o,72o,62o,42o,32o'],['r','AA,AKs,AQs,AKo,KK,K6s,AQo,QQ,JJ,JTs,J8s,KTo,TT,T9s,A9o,K9o,99,76s,A5o']]);
+ FIX['gto|cev|40|btnco']=fixCh('f',[['c','AQs,AJs,ATs,A9s,A8s,A7s,A5s,A3s,A2s,KQs,KTs,K9s,K4s,AQo,QJs,QTs,Q9s,Q8s,QJo,JTs,J9s,J8s,T9s,T8s,98s,97s,88,87s,86s,76s,66,65s,55,54s,44,33,22'],['r','AA,AKs,A6s,A4s,AKo,KK,KJs,K8s,K7s,K6s,K5s,KQo,QQ,Q7s,AJo,KJo,JJ,ATo,KTo,QTo,JTo,TT,A9o,99,A8o,77']]);
+ FIX['gto|cev|40|sbvco']=fixCh('f',[['c','ATs,A9s,A8s,A6s,A4s,A3s,A2s,KTs,K6s,K5s,K4s,K3s,QTs,Q9s,Q8s,Q7s,Q6s,QJo,J9s,J7s,QTo,JTo,T7s,97s,87s,86s,76s,66,65s,A5o,55,54s,53s,44,33,22'],['r','AA,AKs,AQs,AJs,A7s,A5s,AKo,KK,KQs,KJs,K9s,K8s,K7s,AQo,KQo,QQ,QJs,AJo,KJo,JJ,JTs,J8s,ATo,KTo,TT,T9s,T8s,A9o,99,98s,A8o,88,77']]);
+ FIX['gto|cev|40|bbco']=fixCh('c',[['f','T5o,95o,T4o,94o,84o,T3o,93o,83o,73o,J2o,T2o,92o,82o,72o,62o,42o,32o'],['r','AA,AKs,AQs,AJs,AKo,KK,KQs,AQo,QQ,AJo,KJo,JJ,JTs,ATo,KTo,TT,T9s,T7s,K9o,99,97s,A8o,K8o,J8o,88,76s,A5o,A4o']]);
+ FIX['gto|cev|40|sbbtn']=fixCh('f',[['c','A9s,A8s,A7s,A5s,A2s,KTs,K9s,K8s,K7s,K5s,K4s,K3s,Q9s,Q7s,Q6s,Q5s,J9s,J7s,JTo,T7s,K9o,97s,86s,76s,65s,55,54s,44,33,22'],['r','AA,AKs,AQs,AJs,ATs,A6s,A4s,A3s,AKo,KK,KQs,KJs,K6s,AQo,KQo,QQ,QJs,Q8s,AJo,KJo,QJo,JJ,JTs,J8s,ATo,KTo,QTo,TT,T9s,T8s,A9o,99,98s,A8o,88,87s,A7o,77,66,A5o'],['p','QTs']]);
+ FIX['gto|cev|40|bbbtn']=fixCh('c',[['f','94o,84o,93o,83o,73o,T2o,92o,82o,72o,62o,32o'],['r','AA,AKs,AQs,AJs,ATs,AKo,KK,KQs,KJs,KQo,QQ,AJo,KJo,JJ,JTs,ATo,TT,99,96s,T8o,K7o,A6o,K5o,A5o,A4o,55'],['p','AQo,88,77,66,33,A2o']]);
+ FIX['gto|cev|40|bbutg']=fixCh('c',[['f','J7o,Q6o,J6o,T6o,J5o,T5o,95o,85o,Q4o,J4o,T4o,94o,84o,74o,Q3o,J3o,T3o,93o,83o,73o,63o,K2o,Q2o,J2o,T2o,92o,82o,72o,62o,52o,42o,32o'],['r','AA,AKs,AKo,KK,KTs,K6s,AQo,QQ,KJo,JJ,JTs,ATo,TT,65s']]);
+ FIX['gto|cev|40|bbvutg1']=fixCh('c',[['f','J7o,J6o,T6o,J5o,T5o,95o,Q4o,J4o,T4o,94o,84o,74o,Q3o,J3o,T3o,93o,83o,73o,63o,K2o,Q2o,J2o,T2o,92o,82o,72o,62o,52o,42o,32o'],['r','AA,AKs,AKo,KK,K7s,K6s,AQo,QQ,KJo,JJ,JTs,ATo,KTo,TT,T9s,K9o,76s']]);
+ FIX['gto|cev|40|bbvmp']=fixCh('c',[['f','J6o,T6o,J5o,T5o,95o,J4o,T4o,94o,84o,Q3o,J3o,T3o,93o,83o,73o,63o,Q2o,J2o,T2o,92o,82o,72o,62o,52o,42o,32o'],['r','AA,AKs,AKo,KK,K7s,AQo,QQ,JJ,JTs,J8s,ATo,KTo,TT,T9s,K9o,A5o,76s']]);
+}
+{/* GTO 100bb, ответы на открытия — ваши скриншоты GTOBase. Правило: ≥30% 3-бета в клетке → 3-бет целиком. */
+ const V100={
+ btnco:['AJs,ATs,A9s,A8s,A7s,A3s,A2s,KQs,KTs,K9s,K5s,K4s,AQo,Q9s,AJo,KJo,ATo,QTo,JTo,T8s,99,98s,97s,88,87s,86s,77,65s,55,54s,44,33,22','AA,AKs,AQs,A6s,A5s,A4s,AKo,KK,KJs,K8s,K7s,K6s,K3s,KQo,QQ,QJs,QTs,Q8s,Q7s,Q6s,QJo,JJ,JTs,J9s,J8s,KTo,TT,T9s,T7s,A9o,A8o,76s,66'],
+ sbvco:['A9s,A6s,A3s,A2s,K8s,K7s,K6s,K5s,K4s,Q9s,Q8s,KJo,QJo,ATo,KTo,97s,65s,55,54s,44,33,22','AA,AKs,AQs,AJs,ATs,A8s,A7s,A5s,A4s,AKo,KK,KQs,KJs,KTs,K9s,AQo,KQo,QQ,QJs,QTs,AJo,JJ,JTs,J9s,J8s,TT,T9s,T8s,99,98s,88,87s,77,76s,66'],
+ sbbtn:['A6s,A2s,K8s,K7s,K4s,K3s,Q9s,Q8s,Q7s,Q6s,QJo,J7s,QTo,A9o,A8o,86s,44,33,22','AA,AKs,AQs,AJs,ATs,A9s,A8s,A7s,A5s,A4s,A3s,AKo,KK,KQs,KJs,KTs,K9s,K6s,K5s,AQo,KQo,QQ,QJs,QTs,AJo,KJo,JJ,JTs,J9s,J8s,ATo,KTo,JTo,TT,T9s,T8s,T7s,99,98s,97s,88,87s,77,76s,66,65s,55,54s'],
+ utg1vutg:['QTs,77,66','AA,AKs,AQs,AJs,ATs,A8s,A5s,A4s,AKo,KK,KQs,KJs,KTs,K9s,AQo,KQo,QQ,QJs,JJ,JTs,TT,99,88'],
+ mpvutg:['A9s,QTs,JTs,99,88,77,66','AA,AKs,AQs,AJs,ATs,A8s,A7s,A5s,A4s,AKo,KK,KQs,KJs,KTs,K9s,AQo,QQ,QJs,JJ,TT'],
+ covutg:['A9s,A4s,KQs,AQo,QTs,JTs,J9s,T9s,T8s,99,98s,88,77,76s,66,65s,55,54s,44,33,22','AA,AKs,AQs,AJs,ATs,A8s,A7s,A6s,A5s,A3s,A2s,AKo,KK,KJs,KTs,K9s,K8s,KQo,QQ,QJs,AJo,JJ,TT'],
+ btnvutg:['A9s,A8s,A7s,A6s,A4s,A3s,A2s,KQs,KJs,K9s,K7s,K6s,AQo,QTs,AJo,JJ,JTs,J9s,J8s,T9s,T8s,99,98s,97s,88,87s,86s,77,76s,75s,66,65s,64s,55,54s,53s,44,33,22','AA,AKs,AQs,AJs,ATs,A5s,AKo,KK,KTs,K8s,KQo,QQ,QJs,Q9s,ATo,TT'],
+ sbvutg:['A9s,A7s,A6s,A3s,A2s,K9s,AQo,KQo,QTs,AJo,JJ,JTs,J9s,T9s,T8s,99,98s,88,87s,77,76s,66,65s,55,54s,44,33,22','AA,AKs,AQs,AJs,ATs,A8s,A5s,A4s,AKo,KK,KQs,KJs,KTs,QQ,QJs,TT'],
+ mpvutg1:['AQs,QTs,JTs,77,66','AA,AKs,AJs,ATs,A9s,A8s,A7s,A5s,A4s,A3s,AKo,KK,KQs,KJs,KTs,K9s,AQo,KQo,QQ,QJs,JJ,TT,99,88'],
+ hjvutg1:['AJs,A4s,KQs,QTs,JTs,T9s,99,88,77,66,55','AA,AKs,AQs,ATs,A9s,A8s,A7s,A5s,A3s,AKo,KK,KJs,KTs,K9s,AQo,KQo,QQ,QJs,JJ,TT'],
+ covutg1:['AJs,A9s,A7s,A4s,KQs,KJs,QTs,AJo,JJ,JTs,J9s,T9s,T8s,99,98s,88,87s,77,76s,66,65s,55,54s,44,33,22','AA,AKs,AQs,ATs,A8s,A6s,A5s,A3s,A2s,AKo,KK,KTs,K9s,K8s,AQo,KQo,QQ,QJs,Q9s,TT'],
+ btnvutg1:['AJs,ATs,A9s,A8s,A7s,A4s,A3s,KQs,KTs,K6s,AQo,QTs,AJo,KJo,QJo,JJ,J9s,J8s,T9s,T8s,99,98s,97s,88,87s,86s,77,76s,75s,66,65s,64s,55,54s,53s,44,33,22','AA,AKs,AQs,A6s,A5s,A2s,AKo,KK,KJs,K9s,K8s,K7s,K5s,KQo,QQ,QJs,Q9s,JTs,ATo,TT'],
+ sbvutg1:['A9s,A8s,A7s,A6s,A3s,A2s,K9s,K8s,K7s,AQo,KQo,Q9s,AJo,JTs,J9s,T9s,T8s,99,98s,97s,88,87s,77,76s,66,65s,55,54s,44,33,22','AA,AKs,AQs,AJs,ATs,A5s,A4s,AKo,KK,KQs,KJs,KTs,QQ,QJs,QTs,JJ,TT'],
+ hjvmp:['AQs,AJs,ATs,A3s,KQs,JTs,77,55','AA,AKs,A9s,A8s,A7s,A6s,A5s,A4s,AKo,KK,KJs,KTs,K9s,AQo,KQo,QQ,QJs,QTs,AJo,JJ,TT,T9s,99,88,66'],
+ covmp:['AJs,A7s,A3s,KQs,KTs,QTs,JJ,JTs,T9s,T8s,98s,88,77,76s,66,65s,55,54s,44,33','AA,AKs,AQs,ATs,A9s,A8s,A6s,A5s,A4s,A2s,AKo,KK,KJs,K9s,K8s,K7s,AQo,KQo,QQ,QJs,Q9s,AJo,J9s,ATo,TT,99'],
+ btnvmp:['AJs,ATs,A9s,A8s,A4s,A3s,KQs,KJs,KTs,K9s,K8s,AQo,Q9s,AJo,KJo,QJo,JJ,J9s,J8s,T9s,T8s,99,98s,97s,88,87s,86s,77,75s,66,65s,55,54s,53s,44,33,22','AA,AKs,AQs,A7s,A6s,A5s,A2s,AKo,KK,K7s,K6s,K5s,KQo,QQ,QJs,QTs,Q8s,JTs,ATo,TT,76s'],
+ covhj:['AJs,ATs,A9s,A4s,A3s,KQs,KTs,K9s,QTs,JTs,T8s,98s,88,77,65s,55,44,33','AA,AKs,AQs,A8s,A7s,A6s,A5s,A2s,AKo,KK,KJs,K8s,K7s,K5s,AQo,KQo,QQ,QJs,Q9s,AJo,KJo,JJ,J9s,ATo,TT,T9s,99,76s,66'],
+ btnvhj:['AJs,ATs,A9s,A4s,A3s,KQs,KJs,KTs,K9s,AQo,QTs,KJo,JJ,KTo,JTo,T9s,T8s,99,98s,97s,88,87s,86s,77,75s,66,65s,55,54s,44,33,22','AA,AKs,AQs,A8s,A7s,A6s,A5s,A2s,AKo,KK,K8s,K7s,K6s,K5s,K4s,KQo,QQ,QJs,Q9s,Q8s,AJo,QJo,JTs,J9s,J8s,ATo,TT,A9o,76s'],
+ sbvhj:['A6s,A3s,A2s,K9s,K8s,K7s,K5s,KQo,Q9s,AJo,KJo,QJo,ATo,T8s,98s,97s,77,66,65s,55,54s,44,33,22','AA,AKs,AQs,AJs,ATs,A9s,A8s,A7s,A5s,A4s,AKo,KK,KQs,KJs,KTs,K6s,AQo,QQ,QJs,QTs,JJ,JTs,J9s,J8s,TT,T9s,99,88,87s,76s'],
+ sbvmp:['A9s,A8s,A7s,A6s,A3s,A2s,K9s,K8s,K7s,KQo,Q9s,AJo,T8s,98s,97s,88,77,76s,66,65s,55,54s,44,33,22','AA,AKs,AQs,AJs,ATs,A5s,A4s,AKo,KK,KQs,KJs,KTs,AQo,QQ,QJs,QTs,JJ,JTs,J9s,TT,T9s,99,87s']};
+ for(const id in V100)FIX['gto|cev|100|'+id]=fixCh('f',[['c',V100[id][0]],['r',V100[id][1]]]);
+ FIX['gto|cev|100|bbco']=fixCh('c',[['f','J7o,Q6o,J6o,T6o,96o,Q5o,J5o,T5o,95o,85o,75o,Q4o,J4o,T4o,94o,84o,74o,K3o,Q3o,J3o,T3o,93o,83o,73o,63o,43o,K2o,Q2o,J2o,T2o,92o,82o,72o,62o,52o,42o,32o'],['r','AA,AKs,AQs,A7s,A5s,AKo,KK,KQs,KJs,AQo,QQ,Q9s,JJ,JTs,J9s,J8s,TT,T9s,T8s,T7s,98s,88,87s,86s,76s,65s,54s,A4o']]);
+ FIX['gto|cev|100|bbbtn']=fixCh('c',[['f','T5o,95o,85o,J4o,T4o,94o,84o,74o,J3o,T3o,93o,83o,73o,63o,Q2o,J2o,T2o,92o,82o,72o,62o,52o,42o,32o'],['r','AA,AKs,AQs,AJs,A5s,A4s,A3s,AKo,KK,KQs,KJs,AQo,KQo,QQ,QJs,AJo,KJo,JJ,JTs,J9s,J7s,KTo,TT,T9s,T8s,T7s,T6s,99,98s,97s,96s,88,87s,86s,77,76s,75s,65s,54s,K5o']]);
+ FIX['gto|cev|100|bbutg']=fixCh('c',[['f','T2s,Q9o,93s,92s,K8o,Q8o,J8o,83s,82s,A7o,K7o,Q7o,J7o,T7o,97o,72s,A6o,K6o,Q6o,J6o,T6o,96o,86o,62s,K5o,Q5o,J5o,T5o,95o,85o,75o,A4o,K4o,Q4o,J4o,T4o,94o,84o,74o,64o,A3o,K3o,Q3o,J3o,T3o,93o,83o,73o,63o,53o,43o,A2o,K2o,Q2o,J2o,T2o,92o,82o,72o,62o,52o,42o,32o'],['r','AA,AKs,A5s,AKo,KK,KQs,KJs,KTs,QQ,QJs,T9s,T8s,87s,76s,54s']]);
+ FIX['gto|cev|100|bbvutg1']=fixCh('c',[['f','92s,K8o,Q8o,J8o,83s,82s,K7o,Q7o,J7o,T7o,72s,A6o,K6o,Q6o,J6o,T6o,96o,K5o,Q5o,J5o,T5o,95o,85o,75o,K4o,Q4o,J4o,T4o,94o,84o,74o,64o,A3o,K3o,Q3o,J3o,T3o,93o,83o,73o,63o,53o,43o,A2o,K2o,Q2o,J2o,T2o,92o,82o,72o,62o,52o,42o,32o'],['r','AA,AKs,AQs,ATs,A5s,A3s,AKo,KK,KQs,KJs,KTs,QQ,QJs,QTs,Q9s,JTs,J9s,87s,76s,54s']]);
+ FIX['gto|cev|100|bbhj']=fixCh('c',[['f','Q8o,Q7o,J7o,T7o,72s,Q6o,J6o,T6o,96o,K5o,Q5o,J5o,T5o,95o,85o,75o,K4o,Q4o,J4o,T4o,94o,84o,74o,64o,K3o,Q3o,J3o,T3o,93o,83o,73o,63o,43o,K2o,Q2o,J2o,T2o,92o,82o,72o,62o,52o,42o,32o'],['r','AA,AKs,AQs,A7s,A5s,AKo,KK,K9s,K6s,QQ,QJs,Q9s,JJ,JTs,J9s,J8s,TT,T9s,87s,76s,65s,54s']]);
+ FIX['gto|cev|100|bbvmp']=fixCh('c',[['f','82s,Q8o,J8o,K7o,Q7o,J7o,T7o,72s,K6o,Q6o,J6o,T6o,96o,86o,K5o,Q5o,J5o,T5o,95o,85o,75o,K4o,Q4o,J4o,T4o,94o,84o,74o,64o,K3o,Q3o,J3o,T3o,93o,83o,73o,63o,53o,43o,A2o,K2o,Q2o,J2o,T2o,92o,82o,72o,62o,52o,42o,32o'],['r','AA,AKs,AQs,A9s,A5s,AKo,KK,KQs,KJs,KTs,QQ,QJs,QTs,JJ,JTs,J9s,ATo,T9s,T8s,87s,76s,54s']]);}
+
+/* GTO 100bb, chipEV — ваши скриншоты GTOBase (8-max, анте). */
+{const F100={utg:'55+,A3s+,K8s+,Q9s+,J9s+,T8s+,AJo+,KQo',utg1:'44+,A2s+,K7s+,Q9s+,J9s+,T8s+,98s,65s,ATo+,KJo+',
+ mp:'33+,A2s+,K5s+,Q8s+,J8s+,T8s+,97s+,87s,76s,65s,ATo+,KTo+,QJo',hj:'33+,A2s+,K4s+,Q7s+,J8s+,T7s+,97s+,86s+,76s,65s,54s,A9o+,KTo+,QTo+,JTo',
+ co:'22+,A2s+,K2s+,Q4s+,J6s+,T6s+,96s+,86s+,75s+,65s,54s,A7o+,A5o,K9o+,QTo+,JTo,T9o',
+ btn:'22+,A2s+,K2s+,Q2s+,J2s+,T3s+,95s+,85s+,74s+,64s+,53s+,43s,A2o+,K5o+,Q8o+,J8o+,T8o+,98o,97o,87o'};
+ for(const id in F100)FIX['gto|cev|100|'+id]=build({r:F100[id]});
+ FIX['gto|cev|100|sb']=fixCh('l',[['f','83o,73o,92o,82o,72o,62o,52o,42o,32o']]);
+ FIX['gto|cev|100|bblimp']=fixCh('c',[['r','A2s+,AKo,KK,K6s+,AQo,KQo,QQ,Q8s+,AJo,JJ,J8s+,ATo,TT,T7s+,A9o,99,97s+,92s,A8o,K8o,88,86s+,Q7o,J7o,77,76s,73s,J6o,96o,66,65s,62s,J5o,T5o,95o,85o,55,54s,J4o,T4o,84o,44,42s,63o,33,32s,T2o']]);
+ FIX['gto|cev|100|bbsb']=fixCh('c',[['f','72s,J6o,T6o,J5o,T5o,95o,85o,75o,J4o,T4o,94o,84o,74o,64o,Q3o,J3o,T3o,93o,83o,73o,63o,53o,43o,Q2o,J2o,T2o,92o,82o,72o,62o,52o,42o,32o'],['r','AA,AKs,AQs,AJs,AKo,KK,KQs,AQo,QQ,KJo,JJ,TT,T2s,98s,93s,87s,76s,A6o,K6o,Q6o,A2o']]);}
+
+function gen(sp,st,cx,v){
+  const C=cf(cx),ex=v==='ex',ag=v==='ag';let [r,t]=base(sp,st),bf=0,R=[],K=[],P=[];
+  const deep=st>=60;let whole=false,lb=false;
+  const mk=(sets)=>{const ch={};HANDS.forEach(h=>{ch[h.k]='f';for(const [a,st2] of sets)if(st2.has(h.k)){ch[h.k]=a;break}});return ch};
+  if(sp.mx){let [rr,ll,pp]=sp.mx[STACKS.indexOf(st)];rr*=C.open;pp*=C.push;
+    if(ex){ll*=1.1;rr*=.95}if(ag){ll*=.85;rr*=1.1;pp*=1.15}
+    const trap=st<=25?take(RK.VA,ALL,new Set(),st<=15?4:2.5,[]):[];
+    let R=[];if(rr>0){const b=st>=40?.35:.2;R=take(RK.VA,ALL,new Set(trap),rr*(1-b),[]);R=take(BL,ALL,new Set(trap),rr,R)}
+    const P=pp>0?take(RK.PU,ALL,new Set([...R,...trap]),pp,[]):[];
+    const L=take(RK.PD,ALL,new Set([...R,...P]),ll,[...trap]);
+    return mk([['r',new Set(R)],['p',new Set(P)],['l',new Set(L)]])}
+  if(sp.k==='bbl'){let [ir,ip]=ISO[st];ir*=C.open;ip*=C.push;if(ex){ir*=1.15;ip*=1.1}if(ag){ir*=.85;ip*=.9}
+    const R=ir?take(RK.PS,ALL,new Set(),ir,take(LBL,ALL,new Set(),ir,take(RK.VA,ALL,new Set(),ir*.6,[]))):[];
+    const P=ip?take(RK.PU,ALL,new Set(R),ip,[]):[];
+    const ch=mk([['r',new Set(R)],['p',new Set(P)]]);HANDS.forEach(h=>{if(ch[h.k]==='f')ch[h.k]='c'});return ch}
+  if(sp.k==='limp'){const elig=new Set(HANDS.filter(h=>chart('sb',st,cx,v)[h.k]==='l').map(h=>h.k));let lc=0;elig.forEach(h=>lc+=combos(h));lc/=13.26;
+    const f=LIMPF(st);let cfr=f.c*(st<=15?C.call:C.def),pfr=f.p*C.push,rfr=f.r;if(ex)cfr*=.9;if(ag){cfr*=1.15;pfr*=1.2;rfr*=1.2}
+    const R=rfr?take(RK.VA,elig,new Set(),lc*rfr,[]):[];
+    const P=pfr?(st>=40?take(RK.PU,elig,new Set(R),lc*pfr,[]):take(RK.VA,elig,new Set(),lc*pfr,[])):[];
+    const RP=[...R,...P];const K=take(st>=40?RK.PD:RK.VA,elig,new Set(RP),lc*(cfr+pfr+rfr),[...RP]).filter(h=>!RP.includes(h));
+    return mk([['r',new Set(R)],['p',new Set(P)],['c',new Set(K)]])}
+  if(sp.k==='open'){const push=st<=15;r*=push?C.push:C.open*(ex?(deep?EXD:EXM)[sp.id]:ag?(['co','btn','sb'].includes(sp.id)?(deep?.88:.92):(deep?.95:.97)):1);
+    R=take(push?RK.PU:st>=40?RK.PD:RK.PS,ALL,new Set(),Math.min(r,100),[])}
+  else{
+    const elig=sp.k==='v3b'?new Set(HANDS.filter(h=>chart(sp.op,st,cx,v)[h.k]==='r').map(h=>h.k)):ALL;
+    const callOnly=sp.k==='def'?st<=15:st<=25;
+    if(callOnly){t*=C.call*(ex&&sp.k==='v3b'?.9:ag?(sp.k==='v3b'?1.2:1.1):1);K=take(RK.VA,elig,new Set(),t,[])}
+    else{
+      if(sp.k==='def'){r*=C.r3;t*=C.def;if(st>=40&&!ex)bf=.3;if(ag){r*=1.1;t*=1.08}
+        if(ex){const EB={bbutg:[1.1,1.2,.2,.1],bbmp:[1.1,1.2,.2,.1],bbhj:[1.15,1.2,.25,.1],bbco:[1.7,1.25,.35,.25],bbbtn:[2.1,1.35,.4,.25]}[sp.id];
+          if(EB){if(deep){r*=EB[0];t*=EB[1];bf=EB[2]}else{r*=EB[0]>1.5?1.1:1;t*=1+(EB[1]-1)/2;bf=EB[3]}lb=true}
+          else if(deep){if(sp.id==='btnco'){r=t*.85;whole=true}else{r*=1.3;bf=.35}}else r*=sp.id==='btnco'?.8:.9}}
+      else{r*=C.r3;t*=C.v3b;if(ex){r*=deep?.8:.85;t*=deep?.75:.8}if(ag){r*=1.3;t*=1.25}if(deep&&!ex)bf=ag?.35:.3}
+      t=Math.max(t,r);
+      const ps=sp.k==='def'?(PSH[st]||0):0;
+      if(ps){const pp=r*ps,prem=take(RK.VA,elig,new Set(),Math.min(3,r*.3),[]);P=take(RK.PU,elig,new Set(prem),pp,[]);
+        R=take(RK.VA,elig,new Set(P),(r-pp)*(1-bf),[]);R=take(lb?LBL:BL,elig,new Set(P),r-pp,R)}
+      else{R=take(whole?RK.PD:st>=40?RK.VA:RK.PU,elig,new Set(),r*(1-bf),[]);
+      if(bf)R=take(lb?LBL:BL,elig,new Set(),r,R);}
+      const RP=[...R,...P];
+      if(info(sp,st,cx,v).a.includes('c'))K=take(st>=40?RK.PD:RK.PS,elig,new Set(RP),t,[...RP]).filter(h=>!RP.includes(h));
+    }}
+  const ch={},Rs=new Set(R),Ps=new Set(P),Ks=new Set(K);HANDS.forEach(h=>ch[h.k]=Rs.has(h.k)?'r':Ps.has(h.k)?'p':Ks.has(h.k)?'c':'f');return ch}
+function eligSet(sid,st,cx,v){const sp=spot(sid);if(sp.k==='limp')return new Set(HANDS.filter(h=>chart('sb',st,cx,v)[h.k]==='l').map(h=>h.k));
+  if(sp.k==='v3b')return new Set(HANDS.filter(h=>chart(sp.op,st,cx,v)[h.k]==='r').map(h=>h.k));return null}
+const ckey=(sid,st,cx,v)=>`${v}|${cx}|${st}|${sid}`;
+function chart(sid,st=ST,cx=curCx(),v=V){const k=ckey(sid,st,cx,v);return S.cu[k]||FIX[k]||GEN[k]||(GEN[k]=gen(spot(sid),st,cx,v))}
+const dirty=()=>{GEN={};save()};
+const title=(sp,st,cx,v)=>`${sp.n} · ${st}bb · ${cxName(cx)} · ${vname(v)}`;
+
+function gridHTML(ch,o={}){return HANDS.map(h=>`<div class="c a${ch[h.k]}${o.na&&!o.na.has(h.k)?' na':''}${o.hl===h.k?' hl':''}${o.bad&&o.bad.has(h.k)?' bad':''}" data-k="${h.k}">${h.k}</div>`).join('')}
+function legend(I,ch){return I.a.map(a=>{let n=0;HANDS.forEach(h=>{if(ch[h.k]===a)n+=combos(h.k)});return `<span><b class="sw-${a}"></b>${I.L[a]} ${(n/13.26).toFixed(1)}%</span>`}).join('')}
+function chips(el,cur,pick,st){let g='',html='';SP.forEach(s=>{if(s.k!==g){g=s.k;html+=`<span class="gl">${GRP[g]}</span>`}const on=Array.isArray(cur)?cur.includes(s.id):cur===s.id;html+=`<button data-s="${s.id}" class="${on?'on':''}"${st&&!avail(s,st)?' disabled title="Нет при стеке ≤15bb"':''}>${s.n}</button>`});el.innerHTML=html;el.onclick=e=>{const b=e.target.closest('button');if(b&&!b.disabled)pick(b.dataset.s)}}
+function brushes(el,I,cur,pick){el.innerHTML=I.a.map(a=>`<button class="b${a}${a===cur?' on':''}" data-a="${a}">${I.L[a]}</button>`).join('');el.onclick=e=>{const b=e.target.closest('button');if(b)pick(b.dataset.a)}}
+
+let painting=null;
+function paintable(el,fn){
+  const hit=c=>{if(c&&el.contains(c))fn(c)};
+  el.addEventListener('pointerdown',e=>{const c=e.target.closest('.c');if(!c||!el.classList.contains('paint'))return;e.preventDefault();painting=el;hit(c)});
+  el.addEventListener('pointermove',e=>{if(painting!==el)return;const t=document.elementFromPoint(e.clientX,e.clientY);hit(t&&t.closest&&t.closest('.c'))});
+}
+
+/* ---------- Квиз ---------- */
+let Q=null,timer=0,streak=0,sess={c:0,t:0};
+const SU={s:'♠',h:'♥',d:'♦',c:'♣'};
+function border(ch,i,j){const k=HANDS[i*13+j].k;return[[1,0],[-1,0],[0,1],[0,-1]].some(([di,dj])=>{const x=i+di,y=j+dj;return x>=0&&x<13&&y>=0&&y<13&&ch[HANDS[x*13+y].k]!==ch[k]})}
+const rnd=a=>a[Math.random()*a.length|0];
+function next(){
+  clearTimeout(timer);
+  const pool=[];S.sel.map(spot).filter(Boolean).forEach(sp=>{(S.mixS?STACKS:[ST]).forEach(st=>{if(avail(sp,st))pool.push([sp.id,st])})});
+  if(!pool.length){Q=null;$('qfb').textContent='Нет доступных спотов: выберите споты ниже (против 3-бета нет при стеке 15bb и меньше).';$('qacts').innerHTML='';$('qcards').innerHTML='';return}
+  const [sid,st]=rnd(pool),cx=S.mixC?cxk(rnd(CTX)[0],rnd(['eq','we','they'])):curCx(),ch=chart(sid,st,cx),pk=ckey(sid,st,cx,V);
+  const el=eligSet(sid,st,cx,V);const w=HANDS.map(h=>{if(el&&!el.has(h.k))return 0;const b=border(ch,h.i,h.j),m=S.mist[pk+'|'+h.k]||0;return (S.focus?(b?1:0):1+(b?3:0))+m*5});
+  let tot=w.reduce((a,b)=>a+b,0);if(!tot){w.fill(1);tot=169}
+  let r=Math.random()*tot,i=0;while(i<168&&r>=w[i]){r-=w[i];i++}
+  const k=HANDS[i].k,ss='shdc',s1=rnd(ss);let s2=s1;
+  if(k[2]!=='s')do{s2=rnd(ss)}while(s2===s1);
+  Q={sid,st,cx,k,cards:[[k[0],s1],[k[1],s2]],done:false};renderQ();
+}
+function renderQ(){
+  const sp=spot(Q.sid),I=info(sp,Q.st,Q.cx,V);
+  $('qpos').textContent=`${sp.hero||POS[sp.op||sp.id]} · ${Q.st}bb`;$('qctx').textContent=cxName(Q.cx);$('qdesc').textContent=I.d;
+  $('qcards').innerHTML=Q.cards.map(([r,s])=>`<div class="card${s==='h'||s==='d'?' red':''}">${r==='T'?'10':r}<span>${SU[s]}</span></div>`).join('');
+  $('qacts').innerHTML=I.a.map((a,i)=>`<button class="act b${a}" data-a="${a}">${I.L[a]}<small>${i+1}</small></button>`).join('');
+  $('qfb').innerHTML='';$('qside').textContent=title(sp,Q.st,Q.cx,V);
+  $('qgrid').innerHTML='<div class="ph">Чарт откроется после ответа</div>';$('qlgd').innerHTML='';
+  score();
+}
+function answer(a){
+  if(!Q||Q.done)return;Q.done=true;
+  const sp=spot(Q.sid),I=info(sp,Q.st,Q.cx,V),ch=chart(Q.sid,Q.st,Q.cx),right=ch[Q.k],ok=a===right;
+  const sk=ckey(Q.sid,Q.st,Q.cx,V),mk=sk+'|'+Q.k;
+  const st=S.stats[sk]||(S.stats[sk]={c:0,t:0});st.t++;if(ok)st.c++;
+  S.mist[mk]=ok?Math.max(0,(S.mist[mk]||0)-1):Math.min(5,(S.mist[mk]||0)+1);if(!S.mist[mk])delete S.mist[mk];
+  sess.t++;if(ok){sess.c++;streak++}else streak=0;save();
+  document.querySelectorAll('#qacts .act').forEach(b=>{b.classList.add(b.dataset.a===right?'ok':'dim')});
+  $('qfb').innerHTML=(ok?`<span class="y">Верно — ${I.L[right]}</span>`:`<span class="n">Неверно: ${Q.k} — ${I.L[right]}</span>`)+`<span class="note">${I.note}</span>`;
+  $('qgrid').innerHTML=`<div class="grid">${gridHTML(ch,{hl:Q.k,na:eligSet(Q.sid,Q.st,Q.cx,V)})}</div>`;$('qlgd').innerHTML=legend(I,ch);
+  score();stats();
+  if(ok&&S.auto)timer=setTimeout(next,1100);
+}
+function score(){$('qscore').textContent=sess.t?`Сессия: ${sess.c}/${sess.t} (${Math.round(sess.c/sess.t*100)}%) · серия ${streak}`:'Отвечайте как за столом'}
+function agg(f){const o={c:0,t:0};for(const k in S.stats){const p=k.split('|');if(p[0]===V&&f(p)){o.c+=S.stats[k].c;o.t+=S.stats[k].t}}return o}
+const row=(n,o)=>{const p=o.t?Math.round(o.c/o.t*100):0;return `<div><span style="text-align:left">${n}</span><i><b style="width:${p}%"></b></i><span>${o.c}/${o.t}</span><span>${o.t?p+'%':'—'}</span></div>`};
+function stats(){
+  $('qstats').innerHTML=SP.map(s=>row(s.n,agg(p=>p[3]===s.id))).join('');
+  $('qstk').innerHTML=STACKS.map(st=>row(st+'bb',agg(p=>+p[2]===st))).join('');
+}
+$('qacts').onclick=e=>{const b=e.target.closest('.act');if(b)answer(b.dataset.a)};
+$('qnext').onclick=next;
+$('qreset').onclick=()=>{for(const o of [S.stats,S.mist])Object.keys(o).forEach(k=>{if(k.startsWith(V+'|'))delete o[k]});save();stats()};
+[['focus','focus'],['auto','auto'],['mixs','mixS'],['mixc','mixC']].forEach(([id,key])=>{$(id).checked=!!S[key];$(id).onchange=e=>{S[key]=e.target.checked;save();if(key.startsWith('mix'))next()}});
+function qchips(){chips($('qchips'),S.sel,id=>{S.sel=S.sel.includes(id)?S.sel.filter(x=>x!==id):[...S.sel,id];save();qchips()},S.mixS?0:ST)}
+document.addEventListener('keydown',e=>{
+  if(TAB!=='quiz'||!Q||/INPUT|TEXTAREA/.test(document.activeElement.tagName))return;
+  const I=info(spot(Q.sid),Q.st,Q.cx,V);
+  if(/^[1-4]$/.test(e.key)){const a=I.a[+e.key-1];if(a)answer(a)}
+  else if((e.key==='Enter'||e.key===' ')&&Q.done){e.preventDefault();next()}
+});
+
+/* ---------- По памяти ---------- */
+const M={sid:'utg',g:{},checked:false,brush:'r'};
+function memReset(){M.g={};HANDS.forEach(h=>M.g[h.k]='f');M.checked=false}
+function renderMem(){
+  if(!avail(spot(M.sid),ST)){M.sid='utg';memReset()}
+  const sp=spot(M.sid),I=info(sp,ST,curCx(),V),ch=chart(M.sid);
+  if(!I.a.includes(M.brush))M.brush=I.a[0];
+  $('mtitle').textContent=title(sp,ST,curCx(),V);$('mdesc').textContent=I.d+' Закрасьте руки кистью, остальное — фолд.';
+  chips($('mchips'),M.sid,id=>{M.sid=id;memReset();renderMem()},ST);
+  brushes($('mbrush'),I,M.brush,a=>{M.brush=a;renderMem()});
+  const g=$('mgrid');
+  if(M.checked){
+    const bad=new Set(HANDS.filter(h=>M.g[h.k]!==ch[h.k]).map(h=>h.k));
+    g.classList.remove('paint');g.innerHTML=gridHTML(ch,{bad});
+    let okc=0;HANDS.forEach(h=>{if(!bad.has(h.k))okc+=combos(h.k)});
+    const p=Math.round(okc/1326*1000)/10,bk=ckey(M.sid,ST,curCx(),V),best=Math.max(S.best[bk]||0,p);S.best[bk]=best;save();
+    const list=[...bad].slice(0,40).map(k=>`${k}: ${I.L[M.g[k]]||M.g[k]} → ${I.L[ch[k]]}`).join('; ');
+    $('mres').innerHTML=`<big>${p}%</big>точность по комбинациям · ошибок ${bad.size} из 169 · лучший результат ${best}%<div class="errs">${bad.size?'Заштрихованы ошибки; показан верный чарт. '+list:'Идеально!'}</div>`;
+  }else{
+    g.classList.add('paint');g.innerHTML=gridHTML(M.g);
+    const b=S.best[ckey(M.sid,ST,curCx(),V)];$('mres').innerHTML=b!=null?`<span class="mut">Лучший результат: ${b}%</span>`:'';
+  }
+}
+paintable($('mgrid'),c=>{if(M.checked)return;M.g[c.dataset.k]=M.brush;c.className='c a'+M.brush});
+$('mcheck').onclick=()=>{M.checked=true;renderMem()};
+$('mclear').onclick=()=>{memReset();renderMem()};
+$('mshow').onclick=()=>{if(!M.checked){M.checked=true;renderMem()}};
+
+/* ---------- Чарты ---------- */
+const C={sid:'utg',edit:false,brush:'r'};
+function own(){const k=ckey(C.sid,ST,curCx(),V);if(!S.cu[k])S.cu[k]=Object.assign({},chart(C.sid));return S.cu[k]}
+function renderCharts(){
+  if(!avail(spot(C.sid),ST))C.sid='utg';
+  const sp=spot(C.sid),I=info(sp,ST,curCx(),V),ch=chart(C.sid),mod=!!S.cu[ckey(C.sid,ST,curCx(),V)];
+  if(!I.a.includes(C.brush))C.brush=I.a[0];
+  $('ctitle').textContent=title(sp,ST,curCx(),V);$('cdesc').textContent=`${I.d} ${I.note}${mod?' Чарт изменён вами.':''}`;
+  chips($('cchips'),C.sid,id=>{C.sid=id;renderCharts()},ST);
+  const g=$('cgrid');g.classList.toggle('paint',C.edit);g.innerHTML=gridHTML(ch,{na:eligSet(C.sid,ST,curCx(),V)});
+  $('clgd').innerHTML=legend(I,ch);
+  $('cedit').textContent=C.edit?'Готово':'Редактировать кистью';
+  $('cbrush').hidden=!C.edit;brushes($('cbrush'),I,C.brush,a=>{C.brush=a;renderCharts()});
+    [['r','cr'],['l','cl'],['p','cp'],['c','cc']].forEach(([a,id])=>{const on=I.a.includes(a);$(id+'l').hidden=$(id).hidden=!on;$(id+'l').textContent=(I.L[a]||'')+' — диапазоном';$(id).value=on?toStr(ch,a):''});
+}
+paintable($('cgrid'),c=>{const o=own();o[c.dataset.k]=C.brush;c.className='c a'+C.brush;$('clgd').innerHTML=legend(info(spot(C.sid),ST,curCx(),V),o)});
+window.addEventListener('pointerup',()=>{if(!painting)return;const el=painting;painting=null;if(el.id==='cgrid'){dirty();renderCharts()}else save()});
+$('cedit').onclick=()=>{C.edit=!C.edit;renderCharts()};
+$('creset').onclick=()=>{delete S.cu[ckey(C.sid,ST,curCx(),V)];dirty();renderCharts()};
+$('capply').onclick=()=>{const I=info(spot(C.sid),ST,curCx(),V);const d={};[['r','cr'],['l','cl'],['p','cp'],['c','cc']].forEach(([a,id])=>{d[a]=I.a.includes(a)?$(id).value:''});S.cu[ckey(C.sid,ST,curCx(),V)]=build(d);dirty();renderCharts()};
+$('exp').onclick=()=>{
+  const out={};for(const k in S.cu){out[k]={};['r','l','p','c'].forEach(a=>{const x=toStr(S.cu[k],a);if(x)out[k][a]=x})}
+  if(!Object.keys(out).length){$('io').value='';$('iomsg').textContent='Вы пока не меняли ни одного чарта — экспортировать нечего.';return}
+  $('io').value=JSON.stringify(out);
+  navigator.clipboard.writeText($('io').value).then(()=>$('iomsg').textContent=`Скопировано чартов: ${Object.keys(out).length}.`,()=>$('iomsg').textContent='Выделите текст и скопируйте вручную.');
+};
+$('imp').onclick=()=>{
+  try{const x=JSON.parse($('io').value);let n=0;
+    for(const k in x){
+      if(k==='gto'||k==='ex'){for(const id in x[k])if(spot(id)){S.cu[`${k}|cev|40|${id}`]=build(x[k][id]);n++}continue}
+      const p=k.split('|');if(p.length===4&&['gto','ex','ag'].includes(p[0])&&CF[cxs(p[1])[0]]&&STACKS.includes(+p[2])&&spot(p[3])){S.cu[k]=build(x[k]);n++}
+    }
+    dirty();renderCharts();$('iomsg').textContent=`Импортировано чартов: ${n}.`;
+  }catch(e){$('iomsg').textContent='Не удалось прочитать JSON: '+e.message}
+};
+
+/* ---------- Переключатели ---------- */
+let TAB='quiz';
+$('stk').innerHTML=STACKS.map(s=>`<button data-s="${s}">${s}</button>`).join('');
+$('cov').innerHTML=Object.entries(COVN).map(([k,n])=>`<button data-o="${k}">${n}</button>`).join('');
+$('ctx').innerHTML=CTX.map(([k,n])=>`<button data-c="${k}">${n}</button>`).join('');
+function show(){
+  document.querySelectorAll('#tabs button').forEach(b=>b.classList.toggle('on',b.dataset.t===TAB));
+  document.querySelectorAll('#var button').forEach(b=>b.classList.toggle('on',b.dataset.v===V));
+  document.querySelectorAll('#stk button').forEach(b=>b.classList.toggle('on',+b.dataset.s===ST));
+  document.querySelectorAll('#ctx button').forEach(b=>b.classList.toggle('on',b.dataset.c===CX));
+  document.querySelectorAll('#cov button').forEach(b=>b.classList.toggle('on',b.dataset.o===COV));$('covw').hidden=CX==='cev';
+  document.querySelectorAll('.view').forEach(s=>s.hidden=s.id!==TAB);
+  if(TAB==='quiz'){qchips();stats();if(!Q)next()}
+  if(TAB==='mem')renderMem();
+  if(TAB==='charts')renderCharts();
+}
+const changed=()=>{S.v=V;S.st=ST;S.cx=CX;S.cov=COV;save();Q=null;sess={c:0,t:0};streak=0;memReset();show()};
+$('tabs').onclick=e=>{const b=e.target.closest('button');if(b){TAB=b.dataset.t;show()}};
+$('var').onclick=e=>{const b=e.target.closest('button');if(b&&b.dataset.v!==V){V=b.dataset.v;changed()}};
+$('stk').onclick=e=>{const b=e.target.closest('button');if(b&&+b.dataset.s!==ST){ST=+b.dataset.s;changed()}};
+$('cov').onclick=e=>{const b=e.target.closest('button');if(b&&b.dataset.o!==COV){COV=b.dataset.o;changed()}};
+$('ctx').onclick=e=>{const b=e.target.closest('button');if(b&&b.dataset.c!==CX){CX=b.dataset.c;changed()}};
+memReset();show();
+}
+</script>
+</body>
+</html>
